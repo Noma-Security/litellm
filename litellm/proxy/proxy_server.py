@@ -384,6 +384,7 @@ from litellm.constants import (
     ROUTER_SETTINGS_MANAGED_OUTSIDE_CONFIG,
     SCHEDULED_JOB_POLL_INTERVAL_SECONDS,
     SPEND_CAPTURE_RATE_CHECK_JOB_ID,
+    SPEND_COUNTER_CACHE_MAX_SIZE,
     USER_SPEND_ALERTS_JOB_ID,
     WEEKLY_SPEND_REPORT_JOB_ID,
     XAI_API_BASE,
@@ -3387,7 +3388,10 @@ def _resize_the_auth_cache(max_size: int | None) -> None:
         split_cache.update_in_memory_max_size(max_size)
 
 
-spend_counter_cache: Final = DualCache(default_in_memory_ttl=UserAPIKeyCacheTTLEnum.in_memory_cache_ttl.value)
+spend_counter_cache: Final = DualCache(
+    in_memory_cache=InMemoryCache(max_size_in_memory=SPEND_COUNTER_CACHE_MAX_SIZE),
+    default_in_memory_ttl=UserAPIKeyCacheTTLEnum.in_memory_cache_ttl.value,
+)
 spend_counter_store: Final = SpendCounterStore(connect(None).spend_counters())
 cli_sso_session_cache: Final = DualCache(default_in_memory_ttl=CLI_SSO_SESSION_TTL_SECONDS)
 saml_sso_cache: Final = DualCache(default_in_memory_ttl=SAML_AUTHN_REQUEST_TTL_SECONDS)

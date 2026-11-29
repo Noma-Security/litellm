@@ -29,11 +29,11 @@ it does not belong to. Queued clients are therefore bucketed by what it takes to
 close them, and each bucket is ordered by deadline, so a reap walks the entries
 that are due rather than the whole queue.
 
-A bucket whose loop has been collected is dropped, and its clients are left to the
-collector, as they are when the queue is full.
-
-The queue holds its clients weakly, so waiting out a grace window never keeps
-alive anything the collector would have reclaimed first.
+The queue holds its clients strongly. An SDK client is a reference cycle that a
+generational collection reclaims within minutes, long before the grace window
+ends, and a client the collector takes first is never closed: its aiohttp
+session is finalized by the garbage collector instead, unclosed. An entry whose
+event loop has been closed or collected can no longer be closed, so it is dropped.
 """
 
 import asyncio
@@ -68,15 +68,13 @@ _LOOP_TOKEN_LOCK: Final = threading.Lock()
 class _PendingClose:
     """A queued close.
 
-    The client is held weakly, so queueing one never keeps alive anything the
-    collector would otherwise have reclaimed first.
-
     ``needs_loop`` is set for a client whose close is a coroutine; those can only
     be closed from the event loop they were evicted on, recorded in ``loop_token``.
     A client that closes synchronously carries neither constraint.
     """
 
-    client_ref: "weakref.ref[object]"
+    client: object
+    loop_ref: "weakref.ref[asyncio.AbstractEventLoop] | None"
     loop_token: int | None
     needs_loop: bool
     close_after: float
@@ -104,6 +102,20 @@ def running_loop_token() -> int | None:
             return _LOOP_TOKENS.setdefault(loop, next(_LOOP_TOKEN_COUNTER))
     except TypeError:
         return id(loop)
+
+
+def _running_loop() -> asyncio.AbstractEventLoop | None:
+    try:
+        return asyncio.get_running_loop()
+    except RuntimeError:
+        return None
+
+
+def _loop_is_gone(pending: _PendingClose) -> bool:
+    if pending.loop_ref is None:
+        return False
+    loop: Final = pending.loop_ref()
+    return loop is None or loop.is_closed()
 
 
 def _close_function(client: object) -> Callable[[], object] | None:
@@ -158,6 +170,8 @@ def _transport_in_flight(transport: object) -> bool:
     pooled_busy: Final = _pool_has_busy_connection(transport)
     if pooled_busy is not None:
         return pooled_busy
+    if not getattr(transport, "_owns_session", True):
+        return False  # a shared session's leases belong to every client on it
     session: Final[object] = getattr(transport, "client", None)
     return bool(getattr(getattr(session, "connector", None), "_acquired", None))
 
@@ -241,9 +255,11 @@ class EvictedClientCloser:
                 return
         if needs_loop and loop_token is not None:
             self._watch_loop(loop_token)
+        loop: Final = _running_loop()
         self._enqueue(
             _PendingClose(
-                client_ref=weakref.ref(client),
+                client=client,
+                loop_ref=None if loop is None else weakref.ref(loop),
                 loop_token=loop_token,
                 needs_loop=needs_loop,
                 close_after=self._clock() + self._grace_seconds,
@@ -260,9 +276,7 @@ class EvictedClientCloser:
             return
         now: Final = self._clock()
         for pending in self._take_due(running_loop_token(), now):
-            client = pending.client_ref()
-            if client is None:
-                continue
+            client = pending.client
             if _has_connection_in_flight(client):
                 self._enqueue(replace(pending, close_after=now + self._grace_seconds))
                 continue
@@ -296,16 +310,15 @@ class EvictedClientCloser:
             self._pending_count -= len(bucket)
 
     def _enqueue(self, pending: _PendingClose) -> None:
-        """Append to the entry's bucket, dropping any dead entries it queues behind.
+        """Append to the entry's bucket, dropping entries whose loop has closed.
 
         Deadlines only ever move forward, so appending keeps each bucket ordered
-        by deadline, and entries whose client the collector already took sit at
-        the front rather than having to be searched for.
+        by deadline.
         """
         with self._queue_lock:
             self._discard_dead_loops_locked()
             bucket: Final = self._buckets.setdefault(_bucket_key(pending), deque())
-            while bucket and bucket[0].client_ref() is None:
+            while bucket and _loop_is_gone(bucket[0]):
                 bucket.popleft()
                 self._pending_count -= 1
             bucket.append(pending)
@@ -317,7 +330,13 @@ class EvictedClientCloser:
         )
         with self._queue_lock:
             self._discard_dead_loops_locked()
+            self._drop_buckets_of_closed_loops_locked()
             return tuple(pending for key in buckets for pending in self._drain_locked(key, now))
+
+    def _drop_buckets_of_closed_loops_locked(self) -> None:
+        """A loop's bucket is never drained once that loop is closed, so release it."""
+        for key in [k for k, b in self._buckets.items() if b and _loop_is_gone(b[0])]:
+            self._pending_count -= len(self._buckets.pop(key))
 
     def _drain_locked(self, key: _BucketKey, now: float) -> Iterator[_PendingClose]:
         bucket: Final = self._buckets.get(key)

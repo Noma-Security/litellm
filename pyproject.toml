@@ -148,7 +148,7 @@ semantic-router = [
 mlflow = ["mlflow>=3.17.2,<4.0"]
 grpc = [
     # First release whose bundled roots.pem drops the compromised eMudhra roots, ahead of the 30-day cutoff
-    "grpcio==1.84.1",
+    "grpcio==1.84.2",
 ]
 stt-vertex-chirp = [
     # Google Cloud Speech-to-Text v2 streaming (gRPC) for Chirp models on
@@ -183,7 +183,7 @@ proxy-runtime = [
     "google-cloud-speech>=2.40.0,<3.0",
     "google-genai>=1.37.0,<2.0",
     "anthropic[vertex]>=0.84.0,<1.0",
-    "grpcio==1.84.1",
+    "grpcio==1.84.2",
     "prometheus-client>=0.20.0,<1.0",
     "langfuse>=4.7,<5.0",
     "opentelemetry-api==1.45.2",
@@ -270,7 +270,7 @@ proxy-dev = [
     "opentelemetry-exporter-otlp==1.45.2",
     "opentelemetry-instrumentation-fastapi==0.66b2",
     "azure-identity==1.25.2",
-    "a2a-sdk==1.1.0",
+    "a2a-sdk==1.1.4",
     "nemo-switchyard==0.4.0a1",
     "backports-zstd==1.8.0; python_version < '3.14'",
     "httptools>=0.7.1,<0.8",
@@ -323,7 +323,7 @@ benchmarks = [
     "pytest==9.0.3",
     "pytest-codspeed==4.3.0",
     "mcp>=2.3.0,<3",
-    "a2a-sdk==1.1.0",
+    "a2a-sdk==1.1.4",
     "pypdf>=7.2.0,<8.0",
 ]
 

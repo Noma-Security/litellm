@@ -74,10 +74,10 @@ def _make_kwargs():
         "response_cost": 0.00123,
         "standard_logging_object": {
             "metadata": {
-                "user_api_key_hash": "d8be13191ed55305",
-                "user_api_key_alias": "cigna-aidr",
-                "user_api_key_team_alias": "brokers",
-                "user_api_key_team_id": "054aec77-de20-4d9d",
+                "user_api_key_hash": "0123456789abcdef",
+                "user_api_key_alias": "acme-aidr",
+                "user_api_key_team_alias": "example-team",
+                "user_api_key_team_id": "00000000-0000-0000",
                 "applied_guardrails": ["noma-prompt-injection"],
                 "user_api_key_end_user_id": str(uuid.uuid4()),
                 "requester_ip_address": f"10.2.{uuid.uuid4().int % 255}.{uuid.uuid4().int % 255}",

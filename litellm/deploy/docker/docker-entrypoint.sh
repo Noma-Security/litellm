@@ -13,7 +13,6 @@
 #   migrations  python litellm/runtime/migrations/run.py         prisma migrate deploy, then exit
 #   metrics     python -m litellm.proxy.prometheus_metrics_server ARGS
 #   collector   python -m litellm.proxy.collector ARGS
-#   --admin-agent  the bundled LiteAdmin Slack agent (litellm-admin-agent --web ARGS)
 #
 # gateway and backend get their host and port defaults first, so ARGS such as
 # --port 8080 override them. With no DATABASE_URL, proxy assembles DATABASE_URL
@@ -35,11 +34,6 @@ case "${1:-}" in
     proxy|gateway|backend|ui|migrations|metrics|collector)
         component="$1"
         shift
-        ;;
-    --admin-agent)
-        shift
-        export CONNECTION_AUTH_MODE=native
-        exec /opt/liteadmin/bin/litellm-admin-agent --web "$@"
         ;;
     ""|-*)
         ;;

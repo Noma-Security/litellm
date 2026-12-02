@@ -292,22 +292,6 @@ def test_an_unknown_litellm_component_fails_fast_instead_of_guessing(tmp_path: P
     assert not record.exists(), "nothing may be exec'd when the component is unknown"
 
 
-def test_admin_agent_flag_runs_the_bundled_liteadmin_agent_not_the_proxy(tmp_path: Path) -> None:
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    _write_stubs(bin_dir, STUBBED_EXECUTABLES)
-    record = tmp_path / "record.txt"
-    env = _entrypoint_env(bin_dir, record, {})
-
-    result = subprocess.run(
-        ["sh", str(DOCKER_ENTRYPOINT), "--admin-agent", "--flag"], env=env, capture_output=True, text=True, check=False
-    )
-
-    assert "/opt/liteadmin/bin/litellm-admin-agent" in result.stderr
-    assert result.returncode == 127
-    assert not record.exists(), "--admin-agent must not fall through to the proxy"
-
-
 def test_ddtrace_enabled_wraps_the_command_and_disables_the_openai_integration(tmp_path: Path) -> None:
     recorded = _run_entrypoint(("gateway",), tmp_path, use_ddtrace="true", NUM_WORKERS="2")
 
@@ -515,7 +499,6 @@ def test_help_prints_the_header_comment_block_without_shell_source(tmp_path: Pat
     )
 
     assert result.returncode == 0, f"stdout={result.stdout} stderr={result.stderr}"
-    assert "--admin-agent" in result.stderr
     assert "collector" in result.stderr
     assert "set -eu" not in result.stderr
     assert result.stderr.rstrip().endswith("other raw commands clear stale samples.")

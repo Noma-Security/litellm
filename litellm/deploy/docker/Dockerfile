@@ -132,19 +132,6 @@ RUN mkdir -p /var/lib/litellm/ui /var/lib/litellm/assets && \
     cp litellm/proxy/logo.png /var/lib/litellm/assets/logo.png && \
     touch /var/lib/litellm/ui/.litellm_ui_ready
 
-FROM $LITELLM_BUILD_IMAGE AS liteadmin-builder
-COPY --from=uvbin /uv /usr/local/bin/uv
-RUN apk add --no-cache python-3.13
-ADD --checksum=sha256:4fb1847e28e2be30ba76dac94f02c4903291326516a0f4ba772f6ffb8b25d05c \
-    https://github.com/BerriAI/litellm-admin-agent/archive/5661c805ce479a0cf11b842ea133cf8d22cd7e34.tar.gz /tmp/liteadmin.tar.gz
-RUN mkdir /tmp/liteadmin && tar xzf /tmp/liteadmin.tar.gz --strip-components=1 -C /tmp/liteadmin && \
-    uv venv /opt/liteadmin --python python3.13 && \
-    uv pip install --python /opt/liteadmin/bin/python --require-hashes -r /tmp/liteadmin/requirements.txt && \
-    uv pip install --python /opt/liteadmin/bin/python --no-deps /tmp/liteadmin
-COPY litellm/deploy/docker/liteadmin-overrides.txt /tmp/liteadmin-overrides.txt
-RUN uv pip install --python /opt/liteadmin/bin/python --require-hashes --no-deps -r /tmp/liteadmin-overrides.txt && \
-    uv pip check --python /opt/liteadmin/bin/python
-
 # Runtime stage
 FROM $LITELLM_RUNTIME_IMAGE AS runtime
 ARG LITELLM_RELEASE_TAG=""
@@ -185,7 +172,6 @@ ENV PATH="/app/.venv/bin:${PATH}" \
 # the rest of the builder's /app is source and build metadata that must not
 # ship (manifest-scanning tools attribute everything in it to this image).
 COPY --from=builder /app/.venv /app/.venv
-COPY --from=liteadmin-builder /opt/liteadmin /opt/liteadmin
 COPY --from=builder /app/litellm/deploy/docker/docker-entrypoint.sh /app/docker-entrypoint.sh
 COPY --from=builder /app/litellm/schema.prisma /app/litellm/schema.prisma
 COPY --from=builder /app/litellm/schema.prisma /app/schema.prisma

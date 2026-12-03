@@ -143,8 +143,8 @@ def _callback_request(code: str = "abc") -> Request:
             "scheme": "https",
             "server": ("proxy.example.com", 443),
             "path": "/sso/callback",
-            "query_string": f"code={code}".encode(),
-            "headers": [],
+            "query_string": f"code={code}&state=test-state".encode(),
+            "headers": [(b"cookie", b"sso_state=test-state")],
         }
     )
 

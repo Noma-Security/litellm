@@ -38,6 +38,7 @@ if TYPE_CHECKING:
 def _include_router(attr_name: str = "router") -> Callable[["FastAPI", object], None]:
     def _register(app: "FastAPI", module: object) -> None:
         app.include_router(getattr(module, attr_name))
+        flatten_app_routes(app)
 
     return _register
 
@@ -56,6 +57,7 @@ def _include_skill_hub(app: "FastAPI", module: object) -> None:
     _include_router()(app, module)
     app.include_router(router)
     app.include_router(scan_router)
+    flatten_app_routes(app)
 
 
 @dataclass(frozen=True)

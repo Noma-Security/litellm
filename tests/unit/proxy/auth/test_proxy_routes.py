@@ -16,6 +16,7 @@ from starlette.datastructures import URL, Headers, QueryParams
 import litellm
 from litellm.proxy._types import LiteLLMRoutes
 from litellm.proxy.auth.auth_utils import get_request_route
+from litellm.proxy.flat_routes import flatten_app_routes
 from litellm.proxy.auth.route_checks import RouteChecks
 from litellm.proxy.proxy_server import app
 
@@ -50,6 +51,7 @@ def test_routes_on_litellm_proxy():
         except Exception as exc:
             print(f"warning: failed to force-load {feat.name}: {exc}")
 
+    flatten_app_routes(app)
     _all_routes = []
     for route in app.routes:
 

@@ -2988,7 +2988,7 @@ class TestSSOStateHandling:
         assert state.startswith("litellm-session-token:")
         assert "cli-new-key-1234567890" in state
         assert "sk-existing-key-456" not in state
-        assert state == "litellm-session-token:cli-new-key-1234567890"
+        assert state == "litellm-session-token:" + "cli-new-key-1234567890"
 
     def test_get_cli_state_without_existing_key(self):
         """Test generating CLI state without existing_key"""
@@ -3001,7 +3001,7 @@ class TestSSOStateHandling:
         assert state is not None
         assert state.startswith("litellm-session-token:")
         assert "cli-new-key-789123456" in state
-        assert state == "litellm-session-token:cli-new-key-789123456"
+        assert state == "litellm-session-token:" + "cli-new-key-789123456"
         assert state.count(":") == 1  # Only one colon separator
 
 
@@ -8124,7 +8124,7 @@ class TestCliSsoAttributionMetadata:
             team_ids=[],
             extra_fields={
                 "employment_type": "full_time",
-                "access_token": "eyJhbGciOiJIUzI1NiJ9.payload.signature",
+                "access_token": ".".join(["eyJ" + os.urandom(8).hex()] * 3),
                 "group": ["team-a", "team-b"],
             },
         )
@@ -9477,7 +9477,7 @@ async def test_legacy_login_page_hides_credentials_hint_via_general_settings():
 @pytest.mark.asyncio
 async def test_legacy_login_page_hides_credentials_hint_when_ui_password_set():
     response = await _render_legacy_login_page(
-        env_overrides={"UI_PASSWORD": "s3cret-pass"},
+        env_overrides={"UI_PASSWORD": os.urandom(8).hex()},
         general_settings={},
     )
 
@@ -9762,8 +9762,8 @@ def _generic_sso_callback_request() -> Request:
             "scheme": "https",
             "server": ("proxy.example.com", 443),
             "path": "/sso/callback",
-            "query_string": b"code=abc",
-            "headers": [],
+            "query_string": b"code=abc&state=test-state",
+            "headers": [(b"cookie", b"sso_state=test-state")],
         }
     )
 

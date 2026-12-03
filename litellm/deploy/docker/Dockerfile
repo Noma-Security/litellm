@@ -141,7 +141,7 @@ RUN mkdir /tmp/liteadmin && tar xzf /tmp/liteadmin.tar.gz --strip-components=1 -
     uv venv /opt/liteadmin --python python3.13 && \
     uv pip install --python /opt/liteadmin/bin/python --require-hashes -r /tmp/liteadmin/requirements.txt && \
     uv pip install --python /opt/liteadmin/bin/python --no-deps /tmp/liteadmin && \
-    uv pip install --python /opt/liteadmin/bin/python pyjwt==2.15.0 opentelemetry-api==1.45.2 truststore==0.10.5
+    uv pip install --python /opt/liteadmin/bin/python pyjwt==2.15.0 opentelemetry-api==1.45.2 truststore==0.10.5 pydantic==2.14.4 pydantic-core==2.50.5
 
 # Runtime stage
 FROM $LITELLM_RUNTIME_IMAGE AS runtime

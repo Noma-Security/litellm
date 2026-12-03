@@ -27,6 +27,7 @@ from litellm.proxy.db.db_url_settings import DatabaseURLSettings
 
 DatabaseURLSettings.from_env().apply_to_env()
 
+from litellm.proxy.flat_routes import flatten_routes
 from litellm.proxy.proxy_server import app
 
 from gateway.routes.allowlist import (
@@ -66,7 +67,7 @@ async def _gateway_lifespan(
     app_: Starlette, lifespan: Lifespan[Starlette] = _proxy_lifespan
 ) -> AsyncGenerator[Mapping[str, object], None]:
     async with lifespan(app_) as state:
-        app_.router.routes = [r for r in app_.router.routes if _is_gateway_route(r)]
+        app_.router.routes = [r for r in flatten_routes(app_.router.routes) if _is_gateway_route(r)]
         yield state if state is not None else {}
 
 

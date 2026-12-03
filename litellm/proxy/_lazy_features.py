@@ -24,6 +24,7 @@ from starlette.routing import BaseRoute, Match
 from starlette.types import ASGIApp, Lifespan, Receive, Scope, Send
 
 from litellm._logging import verbose_proxy_logger
+from litellm.proxy.flat_routes import flatten_app_routes
 from litellm.proxy.route_priority import (
     builtin_pass_through_routes_first,
     configured_pass_through_routes_first,
@@ -417,6 +418,7 @@ def reserve_lazy_slot(app: "FastAPI", name: str, features: tuple[LazyFeature, ..
     are spliced back in there once it loads and keep the same precedence. Anchoring on
     the route rather than its index survives later reordering of the table."""
     feat: Final = next(f for f in features if f.name == name)
+    flatten_app_routes(app)
     anchor: Final = app.router.routes[-1] if app.router.routes else None
     app.state.lazy_slots = MappingProxyType({**_lazy_slots(app), feat.module_path: anchor})
 
@@ -522,6 +524,7 @@ def _lazy_lock(app: "FastAPI", module_path: str) -> asyncio.Lock:
 def _register_feature(app: "FastAPI", feat: LazyFeature, module: object, features: tuple[LazyFeature, ...]) -> None:
     routes_before: Final = frozenset(id(route) for route in app.router.routes)
     feat.register_fn(app, module)
+    flatten_app_routes(app)
     lazy_routes: Final[Mapping[str, tuple[BaseRoute, ...]]] = MappingProxyType(
         {
             **_lazy_routes(app),
@@ -565,10 +568,12 @@ def register_all_features(app: "FastAPI", features: tuple[LazyFeature, ...] = LA
 
 
 def attach_lazy_features(app: "FastAPI", features: tuple[LazyFeature, ...] = LAZY_FEATURES) -> None:
+    flatten_app_routes(app)
     if lazy_routes_disabled():
         app.router.lifespan_context = _register_all_on_startup(app.router.lifespan_context, features)
         return
     app.include_router(_make_warmup_router(app, features))
+    flatten_app_routes(app)
     app.add_middleware(LazyFeatureMiddleware, fastapi_app=app, features=features)
 
 

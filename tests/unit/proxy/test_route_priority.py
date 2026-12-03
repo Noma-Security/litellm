@@ -9,6 +9,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
 from starlette.routing import BaseRoute, Match, Route
 
+from litellm.proxy.flat_routes import flatten_app_routes
 from litellm.proxy.route_priority import (
     HOT_ROUTE_PATHS,
     configured_pass_through_routes_first,
@@ -83,6 +84,7 @@ def _app_with_filler_then_hot_routes() -> FastAPI:
             return {"filler": i}
 
     app.include_router(_hot_router())
+    flatten_app_routes(app)
     return app
 
 
@@ -177,6 +179,7 @@ async def test_hot_routes_first_keeps_reserved_lazy_slot_ahead_of_later_eager_ro
     target_app.add_api_route("/mistral/v1/batches", lambda: {"handler": "batches"}, methods=["POST"])
     reserve_lazy_slot(target_app, "llm_passthrough", features=(passthrough,))
     target_app.include_router(_hot_router())
+    flatten_app_routes(target_app)
     target_app.add_api_route("/{mcp_server_name}/mcp", lambda: {"handler": "mcp"}, methods=["POST"])
     target_app.router.routes = hot_routes_first(target_app.router.routes)
     target_app.add_middleware(LazyFeatureMiddleware, fastapi_app=target_app, features=(passthrough,))

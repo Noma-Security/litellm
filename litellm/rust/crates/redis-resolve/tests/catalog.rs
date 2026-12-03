@@ -25,6 +25,10 @@ struct Arg {
 // the signatures of the clients the proxy builds, where an unknown kwarg raises TypeError
 const PROXY_SIGNATURES: &[&str] = &["async", "cluster", "connection"];
 
+// redis-py 6+ honors these on the async client, and Rust still refuses them, since dropping a CRL check weakens TLS silently
+const REFUSED_THOUGH_PYTHON_HONORS: &[&str] =
+    &["ssl_exclude_verify_flags", "ssl_include_verify_flags"];
+
 fn rejected() -> impl Iterator<Item = (&'static Setting, Asked)> {
     SETTINGS
         .iter()
@@ -114,6 +118,7 @@ fn python_already_refuses_every_rejected_setting() {
 
     let accepted: Vec<&str> = rejected()
         .map(|(setting, _)| setting.kwarg)
+        .filter(|kwarg| !REFUSED_THOUGH_PYTHON_HONORS.contains(kwarg))
         .filter(|kwarg| {
             catalog.args[*kwarg]
                 .redis_py

@@ -132,3 +132,18 @@ def test_attaching_lazy_features_keeps_the_route_table_flat():
 
     assert len(_by_path(app, "/api/things")) == 1
     assert [route for route in app.router.routes if not hasattr(route, "path")] == []
+
+
+def test_a_lazy_feature_register_fn_leaves_the_table_flat():
+    from types import SimpleNamespace
+
+    from litellm.proxy._lazy_features import LazyFeature
+
+    router: Final = APIRouter()
+    router.add_api_route("/things", _ok, methods=["GET"])
+    app: Final = FastAPI()
+    feature: Final = LazyFeature(name="things", module_path="things", path_prefixes=("/things",))
+    feature.register_fn(app, SimpleNamespace(router=router))
+
+    assert _by_path(app, "/things")
+    assert all(hasattr(route, "path") for route in app.router.routes)

@@ -1,0 +1,41 @@
+tests/unit/proxy/test_flat_routes.py
+  s_0e5674de657209::t_731fbebfe59858 1-112
+  s_0e5674de657209::t_cd0c3bce6583b3 113-134
+litellm/proxy/flat_routes.py
+  s_0e5674de657209::t_3ac3e284c7e44f 1-63
+  s_0e5674de657209::t_31899121e2dbef 64-76
+litellm/proxy/_lazy_features.py
+  s_0e5674de657209::t_bc872a34d81adb 27,421,527,571,576
+litellm/proxy/pass_through_endpoints/llm_passthrough_endpoints.py
+  s_0e5674de657209::t_d9a4aea415896e 150,969
+litellm/runtime/backend/main.py
+  s_0e5674de657209::t_5acb1243d0fccc 25,59
+litellm/runtime/gateway/main.py
+  s_0e5674de657209::t_7dc35578452a35 30,70
+pyproject.toml
+  s_0e5674de657209::t_c27ee0c9e5ef72 65-66
+tests/unit/proxy/auth/test_proxy_routes.py
+  s_0e5674de657209::t_4147b080dcc65f 19,54
+tests/unit/proxy/test_admin_mcp.py
+  s_0e5674de657209::t_e8254c2de067fa 20,251,593
+tests/unit/proxy/test_route_priority.py
+  s_0e5674de657209::t_1694a056daa28e 12,87,182
+uv.lock
+  s_0e5674de657209::t_05785662a38881 2139-2141,2154-2179,2185-2186,2198-2199,5118-5119,5341-5342,6198-6199
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d838e3afbe5b7182a1d550a7b75bb10786111928",
+  "prompts": {},
+  "sessions": {
+    "s_0e5674de657209": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b5b19a8f-d61c-46f6-b724-39d6b14da382",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Omer Ben David <omer.ben-david@noma.security>"
+    }
+  }
+}

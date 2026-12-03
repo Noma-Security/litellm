@@ -1,0 +1,47 @@
+litellm/caching/valkey_semantic_cache.py
+  s_0e5674de657209::t_0ef9adf5d43804 28
+litellm/rust/crates/redis-resolve/AGENTS.md
+  s_253d1bc5b4e27d::t_02991053921aa0 20
+litellm/rust/crates/redis-resolve/redis-py-kwargs.json
+  s_16f861103573d6::t_d36d0a3f7d2ff5 21,37,47,52,62,71,104-105
+litellm/rust/crates/redis-resolve/src/keys.rs
+  s_0e5674de657209::t_f397486d5956ab 162,172,177,191,200,237-238
+litellm/rust/crates/redis-resolve/tests/catalog.rs
+  s_253d1bc5b4e27d::t_9df6e9ae5b6d31 28-31,121
+pyproject.toml
+  s_0e5674de657209::t_88d906fd9ca1f5 130,419-420
+uv.lock
+  s_0e5674de657209::t_9333679a08f577 36,4360-4388,5385,9272,9277,9279,9284,9287-9288,9298,9300
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3e837b14f4d3e71f47c0bb7c4f87d9b0703d0d1a",
+  "prompts": {},
+  "sessions": {
+    "s_0e5674de657209": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b5b19a8f-d61c-46f6-b724-39d6b14da382",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Omer Ben David <omer.ben-david@noma.security>"
+    },
+    "s_16f861103573d6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cb76454b-4c36-4aab-ab62-b7f4984e43cd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Omer Ben David <omer.ben-david@noma.security>"
+    },
+    "s_253d1bc5b4e27d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d97be907-250f-4758-b5de-d463fcf97559",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Omer Ben David <omer.ben-david@noma.security>"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+uv.lock
+  s_0e5674de657209::t_1ced01b2df556a 20-21,46-47,50-51,471-472,3027-3028,3743-3745,3755-3775,3864-3866,3869,3872,3879-3903,4901-4902,4921-4922,5167-5168,5192-5193,5216-5217,5358-5359,5505-5506,5600-5601,5630,6161-6162,11642-11644,11700-11868
+litellm/deploy/docker/Dockerfile
+  s_0e5674de657209::t_1316dc693c150f 12-13,144
+pyproject.toml
+  s_0e5674de657209::t_98931442ca1d99 84-85,255-256,430-433,442-443
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "505a21a9edda9f9fb6c98e801380088fc8d70134",
+  "prompts": {},
+  "sessions": {
+    "s_0e5674de657209": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b5b19a8f-d61c-46f6-b724-39d6b14da382",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Omer Ben David <omer.ben-david@noma.security>"
+    }
+  }
+}

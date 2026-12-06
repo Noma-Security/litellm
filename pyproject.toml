@@ -81,7 +81,8 @@ proxy = [
     "python-multipart>=0.0.27,<1.0",
     "cryptography>=49.0.0,<51.0",
     "pynacl>=1.6.2,<2.0",
-    "websockets>=15.0.1,<16.0",
+    "websockets>=15.0.1,<16.0; python_version < '3.11'",
+    "websockets>=17.4,<18.0; python_version >= '3.11'",
     "boto3>=1.43.117,<2.0",
     "azure-identity>=1.25.2,<2.0",
     "azure-storage-blob>=12.28.0,<13.0",
@@ -251,7 +252,8 @@ dev = [
 ]
 e2e-dev = [
     "playwright==1.61.0",
-    "websockets>=15.0.1,<16.0",
+    "websockets>=15.0.1,<16.0; python_version < '3.11'",
+    "websockets>=17.4,<18.0; python_version >= '3.11'",
     "locust==2.45.0",
     "anthropic==0.84.0",
     "psutil==7.2.2",
@@ -425,6 +427,10 @@ override-dependencies = [
     "packaging>=24.0",
     "cryptography>=50.0.0,<51.0",
     "mcp>=2.3.0,<3",
+    "websockets>=15.0.1,<16.0; python_version < '3.11'",
+    "websockets>=17.4,<18.0; python_version >= '3.11'",
+    "httpx2>=2.10.0,<3; python_version < '3.11'",
+    "httpx2>=2.18.0,<3; python_version >= '3.11'",
 ]
 default-groups = ["dev"]
 required-version = ">=0.10.9"
@@ -433,7 +439,8 @@ exclude-newer = "3 days"
 [tool.uv.exclude-newer-package]
 # TODO: remove after 2026-10-25, once brotli 1.2.1 (CVE-2026-111497) clears the 3-day window
 brotli = "2026-10-22T14:01:00Z"
-tornado = "2026-12-03T00:00:00Z"
+httpcore2 = "2026-12-05T00:00:00Z"
+httpx2 = "2026-12-05T00:00:00Z"
 
 [tool.uv.sources]
 litellm-proxy = { workspace = true }

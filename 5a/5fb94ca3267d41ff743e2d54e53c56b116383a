@@ -1,0 +1,29 @@
+pyproject.toml
+  s_9a0b9661e928cd::t_dce4257950c8cd 206,340
+uv.lock
+  s_c827bb4ef9b7e4::t_42d6c21f069d0a 5430,5471,9038,9043,9045
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5a5fb94ca3267d41ff743e2d54e53c56b116383a",
+  "prompts": {},
+  "sessions": {
+    "s_9a0b9661e928cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e13232ea-6009-41f4-804b-659580c358ef",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "michael-noma <michael@noma.security>"
+    },
+    "s_c827bb4ef9b7e4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "71cc433a-a4be-441d-8e23-ed8ff463c8f3",
+        "model": "claude-mythos-5-2"
+      },
+      "human_author": "michael-noma <michael@noma.security>"
+    }
+  }
+}

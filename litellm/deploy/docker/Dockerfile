@@ -9,8 +9,8 @@ ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.11.7@sha256:240fb85ab0f263ef12f492d8476aa3a2
 # Pinned by digest like the other base images; bump explicitly on Node upgrades.
 ARG UI_BUILD_IMAGE=node:24.19-alpine3.24@sha256:d32cdf619f63fe0471182d08996dd516c6275bb5fd31ae06e55a570bd9e1ad43
 # Checksum from https://www.pgbouncer.org/downloads/ (the Wolfi repo only carries 1.24.x)
-ARG PGBOUNCER_VERSION=1.26.0
-ARG PGBOUNCER_SHA256=afd25dd61ee6775d37b40629b87ce08736b3e6955f3057bb212e410fbf21c71d
+ARG PGBOUNCER_VERSION=1.26.1
+ARG PGBOUNCER_SHA256=00886a2994b4844cd37110970df777772cfc42a74c400522c82fba509a3f42d9
 
 FROM $UV_IMAGE AS uvbin
 
@@ -140,7 +140,7 @@ RUN mkdir /tmp/liteadmin && tar xzf /tmp/liteadmin.tar.gz --strip-components=1 -
     uv venv /opt/liteadmin --python python3.13 && \
     uv pip install --python /opt/liteadmin/bin/python --require-hashes -r /tmp/liteadmin/requirements.txt && \
     uv pip install --python /opt/liteadmin/bin/python --no-deps /tmp/liteadmin && \
-    uv pip install --python /opt/liteadmin/bin/python pyjwt==2.15.0 opentelemetry-api==1.45.2 truststore==0.10.5 pydantic==2.14.4 pydantic-core==2.50.5
+    uv pip install --python /opt/liteadmin/bin/python pyjwt==2.15.0 opentelemetry-api==1.45.2 truststore==0.10.5 pydantic==2.14.4 pydantic-core==2.50.5 websockets==17.4 httpx2==2.18.0
 
 # Runtime stage
 FROM $LITELLM_RUNTIME_IMAGE AS runtime

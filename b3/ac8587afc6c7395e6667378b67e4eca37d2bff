@@ -1,0 +1,21 @@
+litellm/proxy/_lazy_features.py
+  s_0e5674de657209::t_2bd8280199bf0a 42,61
+tests/unit/proxy/test_flat_routes.py
+  s_0e5674de657209::t_f8099e84a6c955 135-149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b3ac8587afc6c7395e6667378b67e4eca37d2bff",
+  "prompts": {},
+  "sessions": {
+    "s_0e5674de657209": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b5b19a8f-d61c-46f6-b724-39d6b14da382",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Omer Ben David <omer.ben-david@noma.security>"
+    }
+  }
+}

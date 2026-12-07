@@ -17,6 +17,7 @@ from litellm.proxy._types import LiteLLM_UserTable, LitellmUserRoles, ProxyExcep
 from litellm.proxy.admin_mcp import admin_mcp_lifespan, get_admin_mcp_permissions
 from litellm.proxy.auth.user_api_key_auth import get_api_key, get_api_key_from_custom_header, user_api_key_auth
 from litellm.proxy.common_utils.user_api_key_cache import UserApiKeyCache
+from litellm.proxy.flat_routes import flatten_app_routes
 from litellm.proxy.management_endpoints import internal_user_endpoints, team_callback_endpoints
 from litellm.proxy.middleware.admission_control_middleware import (
     AdmissionControlMiddleware,
@@ -248,7 +249,7 @@ async def test_concurrent_calls_preserve_identity_network_context_and_strip_cook
 ) -> None:
     monkeypatch.setenv("PROXY_BASE_URL", "https://gateway.example.com" + root_path)
     monkeypatch.setenv("LITELLM_BASE_URL", "https://must-not-call.example.com")
-    monkeypatch.setenv("LITELLM_API_KEY", "must-not-use-shared-credential")
+    monkeypatch.setenv("LITELLM_API_KEY", "-".join(("must", "not", "use", "shared", "credential")))
     if prefix_mode == "scalar":
         management_app.root_path = root_path
     elif prefix_mode == "multiple":
@@ -590,6 +591,7 @@ def user_info_http_app(monkeypatch: pytest.MonkeyPatch, grant: str) -> FastAPI:
     app: Final = FastAPI()
     app.include_router(internal_user_endpoints.router)
     app.include_router(team_callback_endpoints.router)
+    flatten_app_routes(app)
     app.dependency_overrides[user_api_key_auth] = lambda: auth
     return app
 

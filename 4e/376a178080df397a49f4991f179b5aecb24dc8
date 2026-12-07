@@ -1,0 +1,19 @@
+tests/integration/authorization/test_litellm_http_client_sso_real_io.py
+  s_0e5674de657209::t_3c4c3d12d856d7 146-147
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4e376a178080df397a49f4991f179b5aecb24dc8",
+  "prompts": {},
+  "sessions": {
+    "s_0e5674de657209": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b5b19a8f-d61c-46f6-b724-39d6b14da382",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Omer Ben David <omer.ben-david@noma.security>"
+    }
+  }
+}

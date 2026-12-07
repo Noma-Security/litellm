@@ -1,0 +1,21 @@
+pyproject.toml
+  s_0e5674de657209::t_b3acee5031bd5c 59,275,457
+uv.lock
+  s_0e5674de657209::t_29561b6b432dce 22,5515,5649,10700,10706-10750
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3ff73934e001a0fa9f72e8faaf29228d24b9f8de",
+  "prompts": {},
+  "sessions": {
+    "s_0e5674de657209": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b5b19a8f-d61c-46f6-b724-39d6b14da382",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Omer Ben David <omer.ben-david@noma.security>"
+    }
+  }
+}

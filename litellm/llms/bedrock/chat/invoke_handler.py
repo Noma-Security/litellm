@@ -215,7 +215,7 @@ def _stream_decoder(
         )
     if bedrock_invoke_provider == "deepseek_r1":
         return AmazonDeepSeekR1StreamDecoder(model=model, sync_stream=sync_stream)
-    if bedrock_invoke_provider == "moonshot":
+    if bedrock_invoke_provider in ("moonshot", "openai"):
         return AmazonOpenAICompatibleStreamDecoder(model=model, sync_stream=sync_stream)
     return AWSEventStreamDecoder(model=model, json_mode=json_mode)
 

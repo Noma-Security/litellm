@@ -160,6 +160,7 @@ from litellm.proxy.common_utils.token_count_log import (
     logged_provider_token_count,
     rejected_token_count,
 )
+from litellm.proxy.flat_routes import flatten_routes
 from litellm.proxy.pass_through_endpoints.injected_stream_usage import (
     stream_usage_relay,
     without_injected_usage_frames,
@@ -997,6 +998,7 @@ async def eu_jev_proxy_route(
 
 
 router.include_router(eu_jev_router)
+router.routes[:] = flatten_routes(router.routes)
 
 
 @router.post(

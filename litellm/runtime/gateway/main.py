@@ -28,6 +28,8 @@ from litellm.proxy.db.db_url_settings import DatabaseURLSettings
 
 DatabaseURLSettings.from_env().apply_to_env()
 
+from litellm.proxy.flat_routes import flatten_routes
+
 from gateway.routes.allowlist import (
     GATEWAY_EXACT_PATHS,
     GATEWAY_MOUNT_PATHS,
@@ -71,7 +73,7 @@ async def _gateway_lifespan(
             state: Final = await startup.enter_async_context(lifespan(app_))
         finally:
             configure_pool_budget_from_settings.reset(token)
-        app_.router.routes = [r for r in app_.router.routes if _is_gateway_route(r)]
+        app_.router.routes = [r for r in flatten_routes(app_.router.routes) if _is_gateway_route(r)]
         yield state if state is not None else {}
 
 

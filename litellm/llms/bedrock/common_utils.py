@@ -1858,19 +1858,13 @@ def bedrock_converse_supports_strict_tools(model: str) -> bool:
     """
     Whether ``toolSpec.strict`` can be forwarded to Bedrock Converse for ``model``.
 
-    Non-Anthropic Bedrock families (Nova, Llama, GPT-OSS) reject the field
-    outright. Anthropic models forward it unless their entry in
-    ``model_prices_and_context_window.json`` sets
-    ``bedrock_converse_supports_strict_tools: false`` — Bedrock routes those
-    (Opus 4.7/4.8, see #31582) through a stricter validator that rejects the
-    ``strict`` key on ``toolSpec`` even though Anthropic's native API accepts
-    it as a top-level tool field.
+    Noma fork: never. Upstream forwards ``strict`` for every Anthropic model whose
+    entry in ``model_prices_and_context_window.json`` omits
+    ``bedrock_converse_supports_strict_tools: false``. Bedrock rejects the key for
+    models the cost map does not flag yet, and the cost map is fetched at runtime,
+    so upstream can change our wire payload without a version bump.
     """
-    base: Final = get_bedrock_base_model(model)
-    if not base.startswith("anthropic"):
-        return False
-    flag: Final = _bedrock_converse_model_flag(base, "bedrock_converse_supports_strict_tools")
-    return flag if flag is not None else True
+    return False
 
 
 def bedrock_model_supports_regex_lookaround(model: str, litellm_params: Mapping[str, object] | None = None) -> bool:

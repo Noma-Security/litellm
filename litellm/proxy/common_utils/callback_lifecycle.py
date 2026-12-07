@@ -10,6 +10,7 @@ from fastapi.routing import APIRoute
 from litellm._logging import verbose_proxy_logger
 from litellm.integrations.custom_logger import CustomLogger
 from litellm.proxy.auth.user_api_key_auth import user_api_key_auth
+from litellm.proxy.flat_routes import flatten_app_routes, flatten_routes
 
 CALLBACK_CLOSE_TIMEOUT_SECONDS: Final = 5.0
 
@@ -19,7 +20,7 @@ def _custom_loggers(callbacks: Iterable[object]) -> tuple[CustomLogger, ...]:
 
 
 def _key_auth_gap(callback: CustomLogger, router: APIRouter) -> str | None:
-    unprotected: Final = tuple(route for route in router.routes if not isinstance(route, APIRoute))
+    unprotected: Final = tuple(route for route in flatten_routes(router.routes) if not isinstance(route, APIRoute))
     if not unprotected:
         return None
     return (
@@ -36,6 +37,7 @@ async def _setup_proxy_callback(app: FastAPI, callback: CustomLogger) -> None:
     if gap is not None:
         raise ValueError(gap)
     app.include_router(router, dependencies=[Depends(user_api_key_auth)])
+    flatten_app_routes(app)
     app.openapi_schema = None  # rebind-ok: FastAPI caches the schema, so new routes must invalidate it
 
 

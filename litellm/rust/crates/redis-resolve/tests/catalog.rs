@@ -103,12 +103,17 @@ fn every_rejected_setting_fails_when_asked_for_and_not_otherwise() {
     }
 }
 
+// redis-py 6+ honors these on the async client, and Rust still refuses them, since dropping a CRL check weakens TLS silently
+const REFUSED_THOUGH_PYTHON_HONORS: &[&str] =
+    &["ssl_exclude_verify_flags", "ssl_include_verify_flags"];
+
 #[rstest]
 fn python_already_refuses_every_rejected_setting() {
     let catalog = catalog();
 
     let accepted: Vec<&str> = rejected()
         .map(|(kwarg, _)| kwarg.name())
+        .filter(|kwarg| !REFUSED_THOUGH_PYTHON_HONORS.contains(kwarg))
         .filter(|kwarg| {
             catalog.args[*kwarg]
                 .redis_py

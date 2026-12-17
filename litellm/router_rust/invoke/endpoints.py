@@ -18,9 +18,9 @@ import uuid
 from collections import defaultdict
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Final, Literal, Protocol, TypeAlias
+from typing import TYPE_CHECKING, Annotated, Final, Literal, Protocol, TypeAlias
 
-from pydantic import TypeAdapter, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from litellm._internal_context import service_target
 from litellm._logging import verbose_router_logger
@@ -1296,6 +1296,12 @@ _SilentModel: TypeAlias = str | list[str]
 _SILENT_MODEL_ADAPTER: Final[TypeAdapter[_SilentModel]] = TypeAdapter(_SilentModel)
 
 
+class _FastestResponseOptions(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    primary_grace_seconds: Annotated[float, Field(ge=0)] | None = None
+
+
 def _silent_targets(silent_model: object) -> tuple[str, ...]:
     """`_silent_experiment_targets`: none inside a mirrored call or for a malformed value."""
     from litellm._internal_context import in_mirrored_call
@@ -2176,11 +2182,16 @@ class RustEndpoints:
         model: str,
         messages: object,
         stream: bool = False,
+        primary_grace_seconds: object = None,
         **kwargs: object,  # kwargs-ok: the request
     ) -> object:
         from litellm.litellm_core_utils.hidden_params import get_hidden_params
         from litellm.litellm_core_utils.streaming_handler import CustomStreamWrapper
         from litellm.types.utils import ModelResponse
+
+        grace: Final = _FastestResponseOptions.model_validate(
+            {"primary_grace_seconds": primary_grace_seconds}
+        ).primary_grace_seconds
 
         models: Final = [m.strip() for m in model.split(",")]
 
@@ -2192,12 +2203,15 @@ class RustEndpoints:
             except Exception as error:  # noqa: BLE001  # see _no_exceptions
                 return error
 
+        tasks: Final = tuple(asyncio.create_task(no_exceptions(m)) for m in models)
+        if grace is not None:
+            _ = await asyncio.wait(tasks[:1], timeout=grace)
         pending: set[  # mutable-ok: the request kwargs the Python router mutates in place  # rebind-ok: rebound as the Python router rebinds it
             asyncio.Task[object]
-        ] = {asyncio.create_task(no_exceptions(m)) for m in models}
+        ] = set(tasks)
         while pending:
             done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
-            for task in done:
+            for task in sorted(done, key=tasks.index):
                 result = task.result()
                 if isinstance(result, (ModelResponse, CustomStreamWrapper)):
                     for other in pending:

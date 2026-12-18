@@ -1,0 +1,20 @@
+.github/workflows/noma-build-custom-image.yml
+  s_61cd8111bcc413::t_524b0614bc20ce 1-108,110-112,114
+  s_61cd8111bcc413::t_17d6887e58d8ed 109,113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "09ba757cf3a11ca105342c35cf5460a2a8804108",
+  "prompts": {},
+  "sessions": {
+    "s_61cd8111bcc413": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ee8da5f2-e493-4ff3-b94f-50c8c274eee1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Omer Ben David <omer.ben-david@noma.security>"
+    }
+  }
+}

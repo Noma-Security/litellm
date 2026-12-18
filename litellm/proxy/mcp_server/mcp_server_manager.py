@@ -73,7 +73,7 @@ from litellm.constants import (
 )
 from litellm.exceptions import BlockedPiiEntityError, GuardrailRaisedException
 from litellm.litellm_core_utils.core_helpers import as_object_list, decoded_json_object, require_get
-from litellm.litellm_core_utils.url_utils import SSRFError, async_safe_get
+from litellm.litellm_core_utils.url_utils import SSRFError, async_get_configured_url, async_safe_get
 from litellm.llms.custom_httpx.http_handler import get_async_httpx_client
 from litellm.mcp_client.client import (
     SESSION_CLEANUP_TIMEOUT_MESSAGE,
@@ -132,10 +132,13 @@ from litellm.proxy.mcp_server.oauth2_token_cache import (
 )
 from litellm.proxy.mcp_server.oauth_utils import (  # noqa: F401  # legacy module exports
     _redact_mcp_resource_url,  # pyright: ignore[reportPrivateUsage,reportUnusedImport]  # backwards-compatible package export
+    admin_trusted_oauth_urls_from_info,
     canonicalize_url_identity,
     get_byok_www_authenticate,
     needs_cimd_discovery,
     redact_mcp_resource_url,
+    strip_admin_oauth_url_trust,
+    validate_discovered_oauth_endpoint,
 )
 from litellm.proxy.mcp_server.outbound_credentials import (
     Error,
@@ -246,6 +249,7 @@ from litellm.types.mcp_server.mcp_server_manager import (
     MCPServer,
     parse_pinned_tools,
 )
+from litellm.types.proxy.auth.user_api_key_auth import MCPUnsignedCaller
 from litellm.types.utils import CallTypes
 
 if TYPE_CHECKING:
@@ -757,6 +761,21 @@ def _normalized_authorize_endpoint(url: str) -> str:
     ``https://IDP.example.com:443/authorize/`` and ``https://idp.example.com/authorize`` are the same
     identity, while query, fragment and a trailing slash are dropped."""
     return canonicalize_url_identity(url)
+
+
+async def _without_refused_endpoints(metadata: MCPOAuthMetadata | None) -> MCPOAuthMetadata | None:
+    if metadata is None:
+        return None
+    refused: Final[dict[str, None]] = {}  # mutable-ok: collects the fields to blank
+    for field, url in (("token_url", metadata.token_url), ("registration_url", metadata.registration_url)):
+        if not url:
+            continue
+        try:
+            await validate_discovered_oauth_endpoint(url)
+        except SSRFError as exc:
+            verbose_logger.warning("MCP OAuth discovery: discarding the discovered %s: %s", field, exc)
+            refused[field] = None
+    return metadata.model_copy(update=refused) if refused else metadata
 
 
 def _issuer_matches(claimed_issuer: object, configured_issuer: str) -> bool:
@@ -1615,6 +1634,18 @@ def is_legacy_upstream_delegate(server: MCPServer) -> bool:
     )
 
 
+def has_upstream_auth_boundary(server: MCPServer | None) -> bool:
+    """True when an upstream server can check the caller itself: any non-stdio server, or every
+    server once general_settings.mcp_stdio_true_passthrough_key_sign_in is false."""
+    from litellm.proxy.proxy_server import (
+        general_settings,  # pyright: ignore[reportUnknownVariableType]  # proxy global has untyped settings
+    )
+
+    return (server is not None and server.transport != MCPTransport.stdio) or (
+        general_settings.get("mcp_stdio_true_passthrough_key_sign_in", True) is False  # pyright: ignore[reportUnknownMemberType]  # untyped settings
+    )
+
+
 def _consumes_caller_authorization(server: MCPServer) -> bool:
     """True when this server's egress forwards the caller's request-wide ``Authorization`` upstream:
     the client-forwarded token modes, legacy OAuth pass-through, and legacy upstream-delegated
@@ -2291,14 +2322,16 @@ class MCPServerManager:
             manual_authorization_url=manual_authorization_url,
             manual_token_url=manual_token_url,
         )
-        metadata: Final = await (
-            self._fetch_issuer_anchored_oauth_metadata(manual_issuer, server.url)
-            if use_issuer_anchor and manual_issuer is not None
-            else self._descovery_metadata(
-                server_url=server.url or "",
-                allow_origin_fallback=is_discovery_auth_type,
-                warn_when_no_metadata=warn_on_empty_discovery,
-            )
+        metadata: Final = await _without_refused_endpoints(
+            await (
+                self._fetch_issuer_anchored_oauth_metadata(manual_issuer, server.url)
+                if use_issuer_anchor and manual_issuer is not None
+                else self._descovery_metadata(
+                    server_url=server.url or "",
+                    allow_origin_fallback=is_discovery_auth_type,
+                    warn_when_no_metadata=warn_on_empty_discovery,
+                )
+            ),
         )
         if use_issuer_anchor:
             return metadata
@@ -2827,6 +2860,7 @@ class MCPServerManager:
                     allow_origin_fallback=is_discovery_auth_type,
                     warn_when_no_metadata=warn_on_empty_discovery,
                 )
+            mcp_oauth_metadata = await _without_refused_endpoints(mcp_oauth_metadata)
 
             if use_issuer_anchor:
                 gated_oauth_metadata = mcp_oauth_metadata
@@ -2946,6 +2980,7 @@ class MCPServerManager:
                 configured_authorization_url=configured_authorization_url,
                 configured_token_url=configured_token_url,
                 configured_registration_url=configured_registration_url,
+                oauth_endpoints_from_config=True,
                 token_endpoint_auth_method=server_config.get("token_endpoint_auth_method", None),
                 # TODO: utility fn the default values
                 transport=server_config.get("transport", MCPTransport.http),
@@ -3087,8 +3122,14 @@ class MCPServerManager:
             spec: Final = await load_openapi_spec_async(spec_path)
 
             # Use base_url from config if provided, otherwise extract from spec
+            explicit_base_url: Final = base_url
             if not base_url:
                 base_url = get_openapi_base_url(spec, spec_path)
+            configured_urls: Final = (
+                tuple(url for url in (spec_path, explicit_base_url) if url)
+                if spec_path.startswith(("http://", "https://"))
+                else (base_url,)
+            )
             verbose_logger.info("Registering OpenAPI tools for server %s with base URL: %s", server.name, base_url)
 
             # Get server prefix for tool naming
@@ -3168,6 +3209,7 @@ class MCPServerManager:
                         resolved_operation,
                         base_url,
                         headers=headers,
+                        configured_urls=configured_urls,
                         server_label=server.name or server.server_name or server.alias or server.server_id,
                         relays_upstream_auth=server.is_client_forwarded_token,
                         auth_type=server.auth_type,
@@ -3253,8 +3295,23 @@ class MCPServerManager:
 
     def server_owning_tool_name_prefix(self, tool_name: str) -> MCPServer | None:
         prefix_to_server: Final = self._known_prefix_to_server()
-        matched: Final = match_known_server_prefix(tool_name, prefix_to_server.keys())
-        return None if matched is None else prefix_to_server.get(matched[0])
+        return self._prefix_owner(tool_name, prefix_to_server, max(map(len, prefix_to_server), default=0))
+
+    @staticmethod
+    def _prefix_owner(
+        tool_name: str, prefix_to_server: Mapping[str, MCPServer], longest_prefix: int
+    ) -> MCPServer | None:
+        if not MCP_TOOL_PREFIX_SEPARATOR:
+            matched: Final = match_known_server_prefix(tool_name, prefix_to_server.keys())
+            return None if matched is None else prefix_to_server.get(matched[0])
+        boundary = tool_name.rfind(  # rebind-ok: scan prefix boundaries from right to left
+            MCP_TOOL_PREFIX_SEPARATOR, 0, longest_prefix + len(MCP_TOOL_PREFIX_SEPARATOR)
+        )
+        while boundary > 0:
+            if (owner := prefix_to_server.get(tool_name[:boundary])) is not None:
+                return owner
+            boundary = tool_name.rfind(MCP_TOOL_PREFIX_SEPARATOR, 0, boundary + len(MCP_TOOL_PREFIX_SEPARATOR) - 1)
+        return None
 
     def remove_server(self, mcp_server: LiteLLM_MCPServerTable):
         """
@@ -3358,6 +3415,7 @@ class MCPServerManager:
         credentials_are_encrypted: bool = True,
         env_vars_are_encrypted: bool | None = None,
         register_oauth_discovery: bool = True,
+        for_registry: bool = False,
     ) -> MCPServer:
         _mcp_info: Final[MCPInfo] = mcp_server.mcp_info or {}
         env_dict: Final = _deserialize_json_dict(getattr(mcp_server, "env", None))
@@ -3470,7 +3528,26 @@ class MCPServerManager:
             manual_registration_url,
             mcp_server.alias or mcp_server.server_name or mcp_server.server_id,
         )
-        gated_oauth_metadata, _ = await self._resolve_table_oauth_metadata(
+        is_admin_admitted: Final = (
+            for_registry
+            and mcp_server.approval_status == "active"
+            and mcp_server.submitted_by is None
+            and mcp_server.submitted_at is None
+        )
+        raw_admin_oauth_urls: Final = admin_trusted_oauth_urls_from_info(_mcp_info) if is_admin_admitted else {}
+        current_oauth_url_values: Final = {
+            "token_url": configured_token_url,
+            "registration_url": configured_registration_url,
+            "token_exchange_endpoint": token_exchange_endpoint
+            or _blank_to_none(credentials_dict.get("token_exchange_endpoint") if credentials_dict else None),
+            "id_jag_resource_token_endpoint": _blank_to_none(
+                credentials_dict.get("id_jag_resource_token_endpoint") if credentials_dict else None
+            ),
+        }
+        admin_trusted_oauth_urls: Final = {
+            field: val for field, val in raw_admin_oauth_urls.items() if current_oauth_url_values.get(field) == val
+        }
+        discovered_oauth_metadata, _ = await self._resolve_table_oauth_metadata(
             mcp_server=mcp_server,
             auth_type=auth_type,
             server_url=server_url,
@@ -3482,6 +3559,7 @@ class MCPServerManager:
             scopes=scopes,
             token_exchange_endpoint=token_exchange_endpoint,
         )
+        gated_oauth_metadata: Final = await _without_refused_endpoints(discovered_oauth_metadata)
 
         resolved_scopes: Final = scopes or (gated_oauth_metadata.scopes if gated_oauth_metadata else None)
         discovered_issuer: Final = (
@@ -3500,11 +3578,12 @@ class MCPServerManager:
             alias=getattr(mcp_server, "alias", None),
             server_name=getattr(mcp_server, "server_name", None),
             url=mcp_server.url,
+            admin_trusted_oauth_urls=admin_trusted_oauth_urls,
             spec_path=getattr(mcp_server, "spec_path", None),
             transport=cast(MCPTransportType, mcp_server.transport),
             auth_type=auth_type,
             authentication_token=auth_value,
-            mcp_info=mcp_info,
+            mcp_info=strip_admin_oauth_url_trust(mcp_info),
             extra_headers=getattr(mcp_server, "extra_headers", None),
             static_headers=static_headers_dict,
             env_vars=env_vars_list,
@@ -3640,7 +3719,9 @@ class MCPServerManager:
                 # Re-decrypting plaintext would zero the values, so build with
                 # env_vars_are_encrypted=False.
                 self.warn_if_newly_blocked_stdio(mcp_server, None)
-                new_server: Final = await self.build_mcp_server_from_table(mcp_server, env_vars_are_encrypted=False)
+                new_server: Final = await self.build_mcp_server_from_table(
+                    mcp_server, env_vars_are_encrypted=False, for_registry=True
+                )
                 self.assign_unique_short_prefix(new_server)
                 self.invalidate_server_definition_caches(mcp_server.server_id)
                 self.registry[mcp_server.server_id] = new_server
@@ -3670,7 +3751,9 @@ class MCPServerManager:
             if mcp_server.server_id in self.registry:
                 # See add_server: db.py helpers already decrypted env var
                 # values, so don't decrypt them a second time here.
-                new_server: Final = await self.build_mcp_server_from_table(mcp_server, env_vars_are_encrypted=False)
+                new_server: Final = await self.build_mcp_server_from_table(
+                    mcp_server, env_vars_are_encrypted=False, for_registry=True
+                )
                 # Carry the previously-resolved short prefix across so the
                 # tool names stay stable for clients holding cached lists.
                 existing_prefix: Final = self.registry[mcp_server.server_id].short_prefix
@@ -3833,6 +3916,11 @@ class MCPServerManager:
         resource_server_ids: Final = user_api_key_auth.mcp_session_resource_server_ids
         return None if resource_server_ids is None else frozenset(resource_server_ids)
 
+    @staticmethod
+    def _is_visible_to(user_api_key_auth: UserAPIKeyAuth | None, server: MCPServer | None) -> bool:
+        skipped_sign_in: Final = user_api_key_auth is None or isinstance(user_api_key_auth, MCPUnsignedCaller)
+        return not skipped_sign_in or has_upstream_auth_boundary(server)
+
     async def get_allowed_mcp_servers(
         self,
         user_api_key_auth: UserAPIKeyAuth | None = None,
@@ -3857,6 +3945,7 @@ class MCPServerManager:
         resolved_general_settings: Final = proxy_general_settings if general_settings is None else general_settings
         explicit_grants_only: Final = bool(user_api_key_auth and user_api_key_auth.mcp_explicit_grants_only)
         allow_all_server_ids: Final = self.get_allow_all_keys_server_ids()
+        registry: Final = self.get_registry()
 
         # A keyless admitted subject is resolved per grant source, and channel decisions that are
         # absolute for a scoped KEY credential are not absolute for it: its own opt-out silences its
@@ -3946,7 +4035,12 @@ class MCPServerManager:
             if len(combined_servers) == 0:
                 verbose_logger.debug("No allowed MCP Servers found for user api key auth.")
             scope = MCPServerManager._admitted_session_resource_scope(user_api_key_auth)
-            return [server_id for server_id in combined_servers if scope is None or server_id in scope]
+            return [
+                server_id
+                for server_id in combined_servers
+                if (scope is None or server_id in scope)
+                and self._is_visible_to(user_api_key_auth, registry.get(server_id))
+            ]
         except Exception:  # noqa: BLE001
             verbose_logger.exception(
                 "Failed to get allowed MCP servers; team-level object_permission "
@@ -3956,7 +4050,9 @@ class MCPServerManager:
             return [
                 server_id
                 for server_id in dict.fromkeys(allow_all_server_ids + submitted_server_ids)
-                if not explicit_grants_only and (scope is None or server_id in scope)
+                if not explicit_grants_only
+                and (scope is None or server_id in scope)
+                and self._is_visible_to(user_api_key_auth, registry.get(server_id))
             ]
 
     @with_service_target(MCP_SERVERS_TARGET)
@@ -5400,45 +5496,11 @@ class MCPServerManager:
         result: Final = await client.get_prompt(get_prompt_request_params, allow_input_required=allow_input_required)
         return bind_target(result, server) if isinstance(result, InputRequiredResult) else result
 
-    @staticmethod
-    def _is_same_authority_metadata_url(url: str, server_url: str) -> bool:
-        """
-        Whether ``url`` shares scheme, host, and port with ``server_url``.
-
-        Same-authority metadata URLs are produced by our well-known discovery
-        construction and by resource servers that publish protected-resource
-        metadata on the resource origin. These must keep working for
-        administrator-configured internal MCP servers, so they are fetched
-        directly. Cross-origin URLs are fetched through ``async_safe_get``.
-        """
-        try:
-            target: Final = urlparse(url)
-            base: Final = urlparse(server_url)
-        except Exception:
-            return False
-
-        if target.scheme not in ("http", "https") or not target.hostname:
-            return False
-
-        target_port: Final = target.port or (443 if target.scheme == "https" else 80)
-        base_port: Final = base.port or (443 if base.scheme == "https" else 80)
-        return (
-            base.scheme == target.scheme
-            and (base.hostname or "").lower() == target.hostname.lower()
-            and base_port == target_port
-        )
-
-    async def _fetch_oauth_discovery_url(self, url: str, server_url: str) -> httpx.Response:
+    async def _fetch_oauth_discovery_url(self, url: str) -> httpx.Response:
         client: Final = get_async_httpx_client(
             llm_provider=httpxSpecialProvider.MCP,
             params={"timeout": MCP_METADATA_TIMEOUT},
         )
-        if self._is_same_authority_metadata_url(url, server_url):
-            # Same-authority URLs may point at administrator-configured
-            # internal MCP servers. Do not run them through user URL
-            # validation, but also do not follow redirects because the
-            # redirect target would not inherit the same-authority guarantee.
-            return await client.get(url, follow_redirects=False)
         return await async_safe_get(client, url)
 
     async def _descovery_metadata(
@@ -5486,7 +5548,7 @@ class MCPServerManager:
                 llm_provider=httpxSpecialProvider.MCP,
                 params={"timeout": MCP_METADATA_TIMEOUT},
             )
-            response: Final = await client.get(server_url)
+            response: Final = await async_get_configured_url(client, server_url)
             response.raise_for_status()
             (
                 authorization_servers,
@@ -5630,7 +5692,7 @@ class MCPServerManager:
             return [], None
 
         try:
-            response: Final = await self._fetch_oauth_discovery_url(resource_metadata_url, server_url)
+            response: Final = await self._fetch_oauth_discovery_url(resource_metadata_url)
             response.raise_for_status()
             decoded: Final = _UNTYPED_VALUE.validate_python(response.json())
         except SSRFError as exc:
@@ -5709,8 +5771,7 @@ class MCPServerManager:
         issuer (RFC 8414 §3.3). Because the trust anchor is the pinned issuer rather than anything the
         MCP resource advertises, the endpoints are authoritative for that issuer and cannot be
         substituted by a compromised resource. Fails closed (returns None) on a §3.3 mismatch or a
-        fetch failure. The issuer is passed as its own ``server_url`` so the endpoint fetch is treated
-        as same-authority and is not subject to the resource-scoped SSRF shortcut.
+        fetch failure.
 
         Scopes are NOT taken from the issuer document. Per the MCP authorization spec Scope Selection
         Strategy and RFC 9728, the scopes a client requests are resource-driven (the WWW-Authenticate
@@ -5757,7 +5818,7 @@ class MCPServerManager:
 
         for url in candidate_urls:
             try:
-                response = await self._fetch_oauth_discovery_url(url, server_url)
+                response = await self._fetch_oauth_discovery_url(url)
                 response.raise_for_status()
                 decoded = _UNTYPED_VALUE.validate_python(response.json())
             except SSRFError as exc:
@@ -6115,34 +6176,44 @@ class MCPServerManager:
         Returns:
             List of tools with prefixed names
         """
+        prefix: Final = get_server_prefix(server)
+        defer_bare_names: Final = register_bare_names and listing_updates is not None
+        if defer_bare_names and listing_updates is not None:
+            listing_updates.callback(self._register_tool_spellings, tools, server, register_bare_names=True)
+        self._register_tool_spellings(tools, server, register_bare_names=register_bare_names and not defer_bare_names)
+        prefixed_tools: Final = [
+            to_gateway_tool(tool, add_server_prefix_to_name(tool.name, prefix) if add_prefix else tool.name)
+            for tool in tools
+        ]
+        verbose_logger.info("Successfully fetched %s tools from server %s", len(prefixed_tools), server.name)
+        return prefixed_tools
+
+    def _register_tool_spellings(
+        self, tools: Sequence[MCPTool], server: MCPServer, *, register_bare_names: bool
+    ) -> None:
         from litellm.proxy.mcp_server.tool_registry import global_mcp_tool_registry
 
-        if register_bare_names and listing_updates is not None:
-            listing_updates.callback(self._create_prefixed_tools, tools, server, add_prefix=add_prefix)
-            register_bare_names = False
-
-        prefixed_tools: Final = []
         prefix: Final = get_server_prefix(server)
+        known_prefixes: Final = tuple(iter_known_server_prefixes(server)) if tools else ()
+        prefix_to_server: Final[Mapping[str, MCPServer]] = (
+            self._known_prefix_to_server() if tools else MappingProxyType({})
+        )
+        longest_prefix: Final = max(map(len, prefix_to_server), default=0)
 
         for tool in tools:
-            original_name = tool.name
-            prefixed_name = add_server_prefix_to_name(original_name, prefix)
-            prefixed_tools.append(to_gateway_tool(tool, prefixed_name if add_prefix else original_name))
-
             # Register every known prefix form (alias, server_name, server_id,
             # short ID) so call_tool can resolve regardless of which form a
             # caller / cached client is using.
-            for spelling in iter_known_tool_name_spellings(original_name, server):
-                namespace_owner = self.server_owning_tool_name_prefix(spelling)
-                if namespace_owner is not None and namespace_owner.server_id != server.server_id:
+            for spelling in (tool.name, *(add_server_prefix_to_name(tool.name, value) for value in known_prefixes)):
+                if not register_bare_names and spelling == tool.name:
+                    continue
+                if (namespace_owner := self._prefix_owner(spelling, prefix_to_server, longest_prefix)) is not None and (
+                    namespace_owner.server_id != server.server_id
+                ):
                     continue
                 if namespace_owner is None and global_mcp_tool_registry.get_tool(spelling) is not None:
                     continue
-                if register_bare_names or spelling != original_name:
-                    self.tool_name_to_mcp_server_name_mapping[spelling] = prefix
-
-        verbose_logger.info("Successfully fetched %s tools from server %s", len(prefixed_tools), server.name)
-        return prefixed_tools
+                self.tool_name_to_mcp_server_name_mapping[spelling] = prefix
 
     def get_listed_tool(self, server: MCPServer, name: str, caller: ListedToolsCaller | None = None) -> MCPTool | None:
         identity: Final = self._listed_tools_identity(server, caller)
@@ -8008,9 +8079,9 @@ class MCPServerManager:
             args=getattr(server, "args", None) or [],
             env=getattr(server, "env", None) or {},
             issuer=server.issuer,
-            authorization_url=server.configured_authorization_url or server.authorization_url,
-            token_url=server.configured_token_url or server.token_url,
-            registration_url=server.configured_registration_url or server.registration_url,
+            authorization_url=server.configured_authorization_url,
+            token_url=server.configured_token_url,
+            registration_url=server.configured_registration_url,
             oauth2_flow=server.oauth2_flow,
             dcr_bridge=server.dcr_bridge,
             per_server_oauth_discovery=server.per_server_oauth_discovery,
@@ -8125,9 +8196,9 @@ class MCPServerManager:
             args=getattr(server, "args", None) or [],
             env=getattr(server, "env", None) or {},
             issuer=server.issuer,
-            authorization_url=server.configured_authorization_url or server.authorization_url,
-            token_url=server.configured_token_url or server.token_url,
-            registration_url=server.configured_registration_url or server.registration_url,
+            authorization_url=server.configured_authorization_url,
+            token_url=server.configured_token_url,
+            registration_url=server.configured_registration_url,
             oauth2_flow=server.oauth2_flow,
             token_exchange_endpoint=server.token_exchange_endpoint,
             audience=server.audience,

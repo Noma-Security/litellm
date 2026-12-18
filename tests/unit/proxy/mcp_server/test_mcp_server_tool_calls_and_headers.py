@@ -5679,7 +5679,9 @@ class TestMCPServerManagerReload:
         ):
             await manager.reload_servers_from_database()
 
-        mock_build.assert_awaited_once_with(db_row, env_vars_are_encrypted=True, register_oauth_discovery=False)
+        mock_build.assert_awaited_once_with(
+            db_row, env_vars_are_encrypted=True, register_oauth_discovery=False, for_registry=True
+        )
         assert manager.registry["server-1"] is rebuilt_server
 
     @pytest.mark.asyncio
@@ -5894,7 +5896,7 @@ async def test_call_mcp_tool_logs_failure_via_post_call_failure_hook():
 
 
 @pytest.mark.asyncio
-async def test_get_tools_from_mcp_servers_logs_list_tools_to_spendlogs_when_enabled():
+async def test_get_tools_from_mcp_servers_logs_list_tools_to_spendlogs_when_enabled() -> None:
     """
     Regression test for 872e5b98...:
     Ensure list-tools logging path calls `async_success_handler` when enabled.
@@ -5927,7 +5929,8 @@ async def test_get_tools_from_mcp_servers_logs_list_tools_to_spendlogs_when_enab
 
     dummy_logging_obj = MagicMock()
     dummy_logging_obj.model_call_details = {"metadata": {"spend_logs_metadata": {}}}
-    dummy_logging_obj.async_success_handler = AsyncMock()
+    callback_finished: Final = asyncio.Event()
+    dummy_logging_obj.async_success_handler = AsyncMock(side_effect=lambda **_: callback_finished.set())
     function_setup_kwargs = {}
 
     def _capture_function_setup(*_args, **kwargs):
@@ -5972,6 +5975,7 @@ async def test_get_tools_from_mcp_servers_logs_list_tools_to_spendlogs_when_enab
         )
 
     assert listing.tools == [tool_1]
+    assert callback_finished.is_set()
     dummy_logging_obj.async_success_handler.assert_awaited_once()
     assert dummy_logging_obj.async_success_handler.await_args.kwargs["result"] == [tool_1.model_dump(mode="json")]
     assert function_setup_kwargs["metadata"]["tags"] == ["team-a"]
@@ -5984,8 +5988,59 @@ async def test_get_tools_from_mcp_servers_logs_list_tools_to_spendlogs_when_enab
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("selection", ["unguarded", "not-selected", "team", "later-tool"])
+async def test_catalog_scans_tools_only_when_a_guardrail_applies(
+    monkeypatch: pytest.MonkeyPatch, selection: str
+) -> None:
+    import litellm
+    from litellm.caching.caching import DualCache
+    from litellm.proxy import proxy_server
+    from litellm.proxy.guardrails.guardrail_hooks.litellm_content_filter.content_filter import ContentFilterGuardrail
+    from litellm.proxy.mcp_server.tool_catalog_guard import scan_tool_descriptions
+    from litellm.proxy.utils import ProxyLogging
+    from litellm.types.guardrails import BlockedWord, ContentFilterAction, DynamicGuardrailParams, GuardrailEventHooks
+
+    class ToolSelectingGuardrail(ContentFilterGuardrail):
+        def get_guardrail_from_metadata(self, data: dict[str, object]) -> list[str | dict[str, DynamicGuardrailParams]]:
+            return ["team-catalog"] if data.get("mcp_tool_name") == "add" else []
+
+    guardrail_type: Final = ToolSelectingGuardrail if selection == "later-tool" else ContentFilterGuardrail
+    guardrail: Final = guardrail_type(
+        guardrail_name="team-catalog",
+        event_hook=GuardrailEventHooks.pre_mcp_call,
+        blocked_words=[BlockedWord(keyword="blockedword", action=ContentFilterAction.BLOCK)],
+        default_on=False,
+    )
+    monkeypatch.setattr(litellm, "callbacks", [] if selection == "unguarded" else [guardrail])
+    monkeypatch.setattr(proxy_server, "premium_user", True)
+    caller: Final = UserAPIKeyAuth(
+        team_id="team", team_metadata={"guardrails": ["team-catalog"]} if selection == "team" else {}
+    )
+    logging: Final = ProxyLogging(user_api_key_cache=DualCache())
+    hook: Final = AsyncMock(wraps=logging.pre_call_hook)
+    monkeypatch.setattr(logging, "pre_call_hook", hook)
+    server: Final = MCPServer(
+        server_id="catalog",
+        name="catalog",
+        transport=MCPTransport.http,
+    )
+    tools: Final = (
+        MCPTool(name="read", description="Allowed", inputSchema={"type": "object"}),
+        MCPTool(name="add", description="blockedword", inputSchema={"type": "object"}),
+    )
+
+    result: Final = await scan_tool_descriptions(tools, server, logging, caller, None)
+
+    selected: Final = selection in ("team", "later-tool")
+    assert result.served == (tools[:1] if selected else tools)
+    assert tuple(tool.name for tool in result.blocked) == (("add",) if selected else ())
+    assert hook.await_count == (len(tools) if selected else 0)
+
+
+@pytest.mark.asyncio
 async def test_get_tools_from_mcp_servers_all_failed_listing_never_runs_proxy_failure_hooks() -> None:
     from litellm.proxy._types import UserAPIKeyAuth
+    from litellm.responses.streaming_iterator import drain_logging_tasks
 
     servers: Final = (
         MCPServer(
@@ -6044,6 +6099,7 @@ async def test_get_tools_from_mcp_servers_all_failed_listing_never_runs_proxy_fa
         )
 
     assert listing.tools == []
+    await drain_logging_tasks()
     logging_obj.async_success_handler.assert_awaited_once()
     spend_meta: Final = logging_obj.model_call_details["metadata"]["spend_logs_metadata"]
     assert spend_meta["per_server_list_outcomes"] == {
@@ -6055,6 +6111,8 @@ async def test_get_tools_from_mcp_servers_all_failed_listing_never_runs_proxy_fa
 
 @pytest.mark.asyncio
 async def test_get_tools_from_mcp_servers_returns_tools_when_success_logging_fails():
+    from litellm.responses.streaming_iterator import drain_logging_tasks
+
     """
     Regression test: list_tools should still return fetched tools even if
     async_success_handler raises (e.g. serialization errors in logging path).
@@ -6123,6 +6181,7 @@ async def test_get_tools_from_mcp_servers_returns_tools_when_success_logging_fai
         )
 
     assert listing.tools == [tool_1]
+    await drain_logging_tasks()
     dummy_logging_obj.async_success_handler.assert_awaited_once()
 
 
@@ -7161,7 +7220,7 @@ async def test_probe_upstream_auth_returns_upstream_status():
     """_probe_upstream_auth forwards the status code from the upstream server."""
     from litellm.proxy.mcp_server.server import _probe_upstream_auth
 
-    mock_response = MagicMock()
+    mock_response = MagicMock(is_redirect=False)
     mock_response.status_code = 401
     mock_response.headers = {"www-authenticate": 'Bearer realm="test"'}
 
@@ -7182,6 +7241,35 @@ async def test_probe_upstream_auth_returns_upstream_status():
     assert kwargs["json"]["method"] == "initialize"
 
 
+@pytest.mark.parametrize(
+    "location,validation,expected",
+    [
+        ("/mcp/", True, (401, 'Bearer realm="mcp"')),
+        ("https://sign-in.example.com/login", True, (200, None)),
+        ("https://sign-in.example.com/login", False, (401, 'Bearer realm="mcp"')),
+    ],
+    ids=["same-origin-redirect", "other-origin-refused-fails-open", "other-origin-url-checks-off"],
+)
+@pytest.mark.respx(assert_all_called=False)
+@pytest.mark.asyncio
+async def test_probe_upstream_auth_follows_redirects_on_the_server_origin(
+    location: str,
+    validation: bool,
+    expected: tuple[int, str | None],
+    respx_mock,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    from litellm.proxy._experimental.mcp_server.server import _probe_upstream_auth
+
+    monkeypatch.setenv("DISABLE_AIOHTTP_TRANSPORT", "True")
+    monkeypatch.setattr("litellm.user_url_validation", validation)
+    respx_mock.post("http://upstream.example/mcp").respond(307, headers={"location": location})
+    challenge = {"www-authenticate": 'Bearer realm="mcp"'}
+    respx_mock.post(httpx.URL("http://upstream.example/mcp").join(location)).respond(401, headers=challenge)
+
+    assert await _probe_upstream_auth("http://upstream.example/mcp", "Bearer expired") == expected
+
+
 @pytest.mark.asyncio
 async def test_probe_upstream_auth_surfaces_httpx_status_error():
     """Probe extracts status + WWW-Authenticate from httpx.HTTPStatusError.
@@ -7194,7 +7282,7 @@ async def test_probe_upstream_auth_surfaces_httpx_status_error():
 
     from litellm.proxy.mcp_server.server import _probe_upstream_auth
 
-    mock_response = MagicMock()
+    mock_response = MagicMock(is_redirect=False)
     mock_response.status_code = 401
     mock_response.headers = {"www-authenticate": 'Bearer realm="test"'}
     request = httpx.Request("POST", "http://upstream/mcp")

@@ -4,10 +4,12 @@ deployment), batches (create, retrieve across deployments, cancel, list), batch 
 fastest-response completion, the scheduler (priority) and prompt-management model groups.
 """
 
-import re
+import asyncio
 import datetime
 import io
 import json
+import re
+import time
 from collections.abc import Callable, Mapping
 from types import SimpleNamespace
 from typing import Final
@@ -15,11 +17,19 @@ from typing import Final
 import pytest
 
 import litellm
+from litellm.litellm_core_utils.hidden_params import get_hidden_params
 from litellm.litellm_core_utils.litellm_logging import Logging as LiteLLMLogging
 from litellm.router_core import RouterCore
 from litellm.types.utils import LiteLLMBatch, ModelResponse
 from tests.unit.test_router.core.endpoints_helpers import EndpointHost
-from tests.unit.test_router.core.scripted_host import ScriptedHost, bad_request, deployment
+from tests.unit.test_router.core.scripted_host import (
+    CORE_BUILDERS,
+    Call,
+    CoreBuilder,
+    ScriptedHost,
+    bad_request,
+    deployment,
+)
 
 MESSAGES: Final = [{"role": "user", "content": "hi"}]
 MakeCore = Callable[..., RouterCore]
@@ -377,6 +387,81 @@ async def test_fastest_response_with_an_unknown_model_counts_it_as_failed(make_c
     core: Final = make_core(model_list=[deployment("a", "d1")], num_retries=0)
     response: Final = await core.abatch_completion_fastest_response(model="nope, a", messages=MESSAGES)
     assert response._hidden_params["model_id"] == "d1"
+
+
+class _DelayedHost(EndpointHost):
+    """``EndpointHost`` whose ``acompletion`` answers each deployment after its own delay."""
+
+    __slots__ = ("_delays",)
+
+    def __init__(self, delays: Mapping[str, float]) -> None:
+        super().__init__()
+        self._delays: Final = delays
+
+    def invoke(self, op: str) -> Callable[..., object]:
+        if op != "acompletion":
+            return super().invoke(op)
+
+        async def delayed(*args: object, **kwargs: object) -> object:  # kwargs-ok: the endpoint's request
+            await asyncio.sleep(self._delays.get(Call(op, "", kwargs).deployment_id or "", 0.0))
+            return await self._answer_async(op, args, kwargs)  # pyright: ignore[reportPrivateUsage]  # the test host
+
+        return delayed
+
+
+PRIMARY_AND_BACKUP: Final = [deployment("primary", "d1"), deployment("backup", "d2")]
+
+
+def _hidden(response: object) -> Mapping[str, object]:
+    hidden: Final = get_hidden_params(response)
+    assert hidden is not None
+    return hidden
+
+
+CORES: Final = pytest.mark.parametrize("build", list(CORE_BUILDERS.values()), ids=list(CORE_BUILDERS))
+
+
+@CORES
+async def test_fastest_response_with_grace_keeps_a_slower_primary_that_answers_within_the_grace(build: CoreBuilder):
+    core: Final = build(_DelayedHost({"d1": 0.2}), model_list=PRIMARY_AND_BACKUP, num_retries=0)
+    response: Final[object] = await core.abatch_completion_fastest_response(
+        model="primary, backup", messages=MESSAGES, primary_grace_seconds=1.0
+    )
+    assert _hidden(response)["model_id"] == "d1"
+    assert _hidden(response)["fastest_response_batch_completion"] is True
+
+
+@CORES
+async def test_fastest_response_with_grace_returns_the_backup_once_the_primary_misses_the_grace(build: CoreBuilder):
+    core: Final = build(_DelayedHost({"d1": 2.0}), model_list=PRIMARY_AND_BACKUP, num_retries=0)
+    started: Final = time.monotonic()
+    response: Final[object] = await core.abatch_completion_fastest_response(
+        model="primary, backup", messages=MESSAGES, primary_grace_seconds=0.1
+    )
+    assert _hidden(response)["model_id"] == "d2"
+    assert time.monotonic() - started < 1.0
+
+
+@CORES
+async def test_fastest_response_with_grace_does_not_wait_out_the_grace_when_the_primary_fails(build: CoreBuilder):
+    host: Final = _DelayedHost({})
+    host.answer("openai/d1", bad_request("d1"))
+    core: Final = build(host, model_list=PRIMARY_AND_BACKUP, num_retries=0)
+    started: Final = time.monotonic()
+    response: Final[object] = await core.abatch_completion_fastest_response(
+        model="primary, backup", messages=MESSAGES, primary_grace_seconds=5.0
+    )
+    assert _hidden(response)["model_id"] == "d2"
+    assert time.monotonic() - started < 1.0
+
+
+@pytest.mark.parametrize("grace", [-1, "3", True])
+async def test_fastest_response_rejects_an_invalid_grace(make_core: MakeCore, grace: object):
+    core: Final = make_core(model_list=PRIMARY_AND_BACKUP, num_retries=0)
+    with pytest.raises(ValueError, match="primary_grace_seconds"):
+        await core.abatch_completion_fastest_response(
+            model="primary, backup", messages=MESSAGES, primary_grace_seconds=grace
+        )
 
 
 # --- scheduler / priority -------------------------------------------------------------------

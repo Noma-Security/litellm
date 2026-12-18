@@ -237,13 +237,18 @@ from litellm.proxy.common_utils.config_sync_pubsub import publish_config_param_c
 from litellm.proxy.common_utils.timezone_utils import get_budget_reset_settings
 from litellm.proxy.common_utils.user_api_key_cache import UserApiKeyCache
 from litellm.proxy.db import tool_registry_writer
+from litellm.proxy.db.column_types import conform_spend_log_columns
 from litellm.proxy.db.create_views import (
     create_missing_views,
     create_view_tolerating_race,
     should_create_missing_views,
 )
 from litellm.proxy.db.db_span import db_span
-from litellm.proxy.db.db_spend_update_writer import DBSpendUpdateWriter
+from litellm.proxy.db.db_spend_update_writer import (
+    DBSpendUpdateWriter,
+    _is_settle_once_cost_row,  # pyright: ignore[reportPrivateUsage]  # mirror the legacy writer's settlement policy
+    legacy_cost_receipt,
+)
 from litellm.proxy.db.db_transaction_queue.redis_update_buffer import RedisUpdateBuffer
 from litellm.proxy.db.db_url_settings import (
     DatabaseURLSettings,
@@ -4524,7 +4529,13 @@ class ProxyLogging:
         )
 
         # Remove before callbacks iterate — not serialisable
-        request_data.pop("litellm_logging_obj", None)
+        from litellm.proxy.litellm_pre_call_utils import carry_custom_guardrail_billing_provenance
+
+        popped_logging_obj: Final[object] = request_data.pop("litellm_logging_obj", None)
+        carry_custom_guardrail_billing_provenance(
+            cast("dict[str, object]", request_data),  # cast-ok: untyped hook input dict
+            popped_logging_obj,
+        )
 
         redacted_traceback_str: Final = redact_string(traceback_str) if traceback_str is not None else None
 
@@ -9005,7 +9016,7 @@ class ProxyUpdateSpend:
         prisma_client: PrismaClient,
         db_writer_client: AsyncHTTPHandler | None,
         proxy_logging_obj: ProxyLogging,
-        logs_to_process: list[dict[str, object]] | None = None,
+        logs_to_process: Sequence[Mapping[str, object]] | None = None,
     ):
         BATCH_SIZE: Final = 1000  # Preferred size of each batch to write to the database
         MAX_LOGS_PER_INTERVAL: Final = 10000  # Maximum number of logs to flush in a single interval
@@ -9054,7 +9065,9 @@ class ProxyUpdateSpend:
                     else:
                         for j in range(0, len(rows_to_write), BATCH_SIZE):
                             batch = rows_to_write[j : j + BATCH_SIZE]
-                            batch_with_dates = [prisma_client.jsonify_object({**entry}) for entry in batch]
+                            batch_with_dates = [
+                                prisma_client.jsonify_object(conform_spend_log_columns(entry)) for entry in batch
+                            ]
                             isolation_budget = MAX_SPEND_LOG_ISOLATION_FAILURES_PER_BATCH
                             for statement_rows in spend_log_write_batches(
                                 batch_with_dates,
@@ -9361,7 +9374,7 @@ async def _write_spend_logs_in_python(
 ) -> None:
     n_retry_times: Final = 3
 
-    logs_to_process: Final = await dequeue_spend_logs(prisma_client, max_logs)
+    logs_to_process: Final = _spend_logs_allowed_at_flush(await dequeue_spend_logs(prisma_client, max_logs))
 
     try:
         await ProxyUpdateSpend.update_spend_logs(
@@ -9686,6 +9699,23 @@ def accounting_only_spend_log(row: Mapping[str, object]) -> Mapping[str, object]
         **{key: value for key, value in row.items() if key in _ACCOUNTING_ONLY_KEYS},
         "accounting_log_disabled": True,
     }
+
+
+def _spend_logs_allowed_at_flush(rows: Sequence[Mapping[str, object]]) -> Sequence[Mapping[str, object]]:
+    from litellm.proxy.proxy_server import current_general_settings, disable_spend_logs
+
+    disable_error_logs: Final = current_general_settings().get("disable_error_logs") is True
+    if not disable_spend_logs and not disable_error_logs:
+        return rows
+
+    def row_for_flush(row: Mapping[str, object]) -> Mapping[str, object] | None:
+        if not (disable_spend_logs or row.get("status") == "failure"):
+            return row
+        if _carries_a_charge(row):
+            return accounting_only_spend_log(row)
+        return legacy_cost_receipt(row) if _is_settle_once_cost_row(row) else None
+
+    return tuple(allowed for row in rows if (allowed := row_for_flush(row)) is not None)
 
 
 async def _keep_charges_of_dropped_logs(repo: SpendLogsRepository, rows: Sequence[Mapping[str, object]]) -> None:
@@ -10516,6 +10546,8 @@ async def get_available_models_for_user(
         List of model names available to the user
     """
     from litellm.proxy.auth.auth_checks import (
+        personal_key_owner_model_access_applies,
+        personal_key_owner_visible_models,
         personal_key_team_model_access_applies,
         personal_key_team_visible_models,
     )
@@ -10587,9 +10619,7 @@ async def get_available_models_for_user(
     )
 
     key_model_names: Final = cast("list[str]", user_api_key_dict.models)  # cast-ok: key models are a string array
-    key_model_check_skipped: Final = (
-        bool(user_api_key_dict.config) or SpecialModelNames.all_team_models.value in key_model_names
-    )
+    key_model_check_skipped: Final = SpecialModelNames.all_team_models.value in key_model_names
     granted_key_models: Final = (
         (
             *key_models,
@@ -10620,10 +10650,29 @@ async def get_available_models_for_user(
             team_id=effective_team_id,
         )
     )
+    owner_filtered_models: Final = (
+        list(
+            await personal_key_owner_visible_models(
+                models=complete_models,
+                user_api_key_dict=user_api_key_dict,
+                llm_router=llm_router,
+                prisma_client=prisma_client,
+                user_api_key_cache=user_api_key_cache,
+                proxy_logging_obj=proxy_logging_obj,
+            )
+        )
+        if personal_key_owner_model_access_applies(
+            user_api_key_dict=user_api_key_dict,
+            requested_team_object=requested_team_object,
+            key_models=key_models,
+            team_models=team_models,
+        )
+        else complete_models
+    )
     all_models: Final = (
         list(
             await personal_key_team_visible_models(
-                models=complete_models,
+                models=owner_filtered_models,
                 user_api_key_dict=user_api_key_dict,
                 llm_router=llm_router,
                 prisma_client=prisma_client,
@@ -10635,7 +10684,7 @@ async def get_available_models_for_user(
             )
         )
         if personal_key_team_model_access_applies(user_api_key_dict)
-        else complete_models
+        else owner_filtered_models
     )
 
     agent_visible: Final = await _agent_access_group_visible_models(

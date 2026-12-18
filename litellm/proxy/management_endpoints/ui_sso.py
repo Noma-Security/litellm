@@ -160,7 +160,7 @@ from litellm.repositories.prisma_protocols import TableActions
 from litellm.repositories.table_repositories import SSOConfigRepository
 from litellm.repositories.team_repository import TeamRepository
 from litellm.repositories.user_repository import UserRepository, free_sso_user_creation
-from litellm.secret_managers.main import get_secret_bool, get_secret_str
+from litellm.secret_managers.main import async_get_secret_str_with_env_fallback, get_secret_bool, get_secret_str
 from litellm.types.llms.base import LiteLLMBaseModel
 from litellm.types.proxy.management_endpoints.ui_sso import *  # noqa: F403
 from litellm.types.proxy.management_endpoints.ui_sso import (
@@ -621,7 +621,8 @@ def build_cli_sso_attribution_metadata(
         if not _is_safe_cli_sso_scalar_claim_value(raw_value):
             continue
 
-        _set_nested_metadata_value(metadata=metadata, key_path=dest_key, value=raw_value)
+        value = raw_value.replace("\x00", "") if isinstance(raw_value, str) else raw_value
+        _set_nested_metadata_value(metadata=metadata, key_path=dest_key, value=value)
 
     return metadata
 
@@ -672,7 +673,7 @@ async def _persist_cli_sso_user_metadata(
         )
         await _user_meta_db(UserRepository(prisma_client)).update_many(
             where={"user_id": user_id},
-            data={"metadata": merged_metadata},
+            data={"metadata": json.dumps(merged_metadata)},
         )
         verbose_proxy_logger.info(
             "Persisted CLI SSO attribution metadata for user %s: %s",
@@ -3115,9 +3116,9 @@ async def sso_readiness():
             missing_vars.append("GOOGLE_CLIENT_SECRET")
 
     elif configured_provider == "microsoft":
-        microsoft_client_secret: Final = os.getenv("MICROSOFT_CLIENT_SECRET", None)
+        microsoft_client_secret: Final = await async_get_secret_str_with_env_fallback("MICROSOFT_CLIENT_SECRET")
         microsoft_tenant: Final = os.getenv("MICROSOFT_TENANT", None)
-        if microsoft_client_secret is None:
+        if not microsoft_client_secret:
             missing_vars.append("MICROSOFT_CLIENT_SECRET")
         if microsoft_tenant is None:
             missing_vars.append("MICROSOFT_TENANT")
@@ -3411,11 +3412,11 @@ class SSOAuthenticationHandler:
                 return await google_sso.get_login_redirect(state=state, params=google_params)
         # Microsoft SSO Auth
         elif microsoft_client_id is not None:
-            microsoft_client_secret: Final = os.getenv("MICROSOFT_CLIENT_SECRET", None)
+            microsoft_client_secret: Final = await async_get_secret_str_with_env_fallback("MICROSOFT_CLIENT_SECRET")
             microsoft_tenant: Final = os.getenv("MICROSOFT_TENANT", None)
-            if microsoft_client_secret is None:
+            if not microsoft_client_secret:
                 raise ProxyException(
-                    message="MICROSOFT_CLIENT_SECRET not set. Set it in .env file",
+                    message="MICROSOFT_CLIENT_SECRET not set. Set it in .env file or configured secret manager",
                     type=ProxyErrorTypes.auth_error,
                     param="MICROSOFT_CLIENT_SECRET",
                     code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -4775,11 +4776,11 @@ class MicrosoftSSOHandler:
         Args:
             return_raw_sso_response: If True, return the raw SSO response
         """
-        microsoft_client_secret: Final = os.getenv("MICROSOFT_CLIENT_SECRET", None)
+        microsoft_client_secret: Final = await async_get_secret_str_with_env_fallback("MICROSOFT_CLIENT_SECRET")
         microsoft_tenant: Final = os.getenv("MICROSOFT_TENANT", None)
-        if microsoft_client_secret is None:
+        if not microsoft_client_secret:
             raise ProxyException(
-                message="MICROSOFT_CLIENT_SECRET not set. Set it in .env file",
+                message="MICROSOFT_CLIENT_SECRET not set. Set it in .env file or configured secret manager",
                 type=ProxyErrorTypes.auth_error,
                 param="MICROSOFT_CLIENT_SECRET",
                 code=status.HTTP_500_INTERNAL_SERVER_ERROR,

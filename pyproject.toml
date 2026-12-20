@@ -157,7 +157,7 @@ semantic-router = [
 mlflow = ["mlflow>=3.17.2,<4.0"]
 grpc = [
     # First release whose bundled roots.pem drops the compromised eMudhra roots, ahead of the 30-day cutoff
-    "grpcio==1.84.2",
+    "grpcio==1.84.5",
 ]
 stt-vertex-chirp = [
     # Google Cloud Speech-to-Text v2 streaming (gRPC) for Chirp models on
@@ -192,7 +192,7 @@ proxy-runtime = [
     "google-cloud-speech>=2.40.0,<3.0",
     "google-genai>=1.37.0,<2.0",
     "anthropic[vertex]>=0.84.0,<1.0",
-    "grpcio==1.84.2",
+    "grpcio==1.84.5",
     "prometheus-client>=0.20.0,<1.0",
     "langfuse>=4.7,<5.0",
     "opentelemetry-api==1.45.2",
@@ -435,6 +435,8 @@ constraint-dependencies = [
     "filelock>=4.2.1; python_version >= '3.11'",
     # redis-py 8 switches the wire protocol to RESP3 and changes pool/retry defaults.
     "redis<8",
+    "starlette>=1.11.2; python_version >= '3.11'",
+    "urllib3>=2.8.1",
 ]
 override-dependencies = [
     # a2a-sdk 1.x requires packaging>=24.0; lunary 1.4.x still caps at <24.0.
@@ -458,6 +460,7 @@ httpx2 = "2026-12-05T00:00:00Z"
 sqlalchemy = "2026-12-05T00:00:00Z"
 # TODO: remove after 2026-12-13, once meteorjson 3.13.0 (replaces orjson, CVE-2026-111182) clears the 3-day window
 meteorjson = "2026-12-09T17:07:00Z"
+starlette = "2026-12-19T15:00:00Z"
 
 [tool.uv.sources]
 litellm-proxy = { workspace = true }

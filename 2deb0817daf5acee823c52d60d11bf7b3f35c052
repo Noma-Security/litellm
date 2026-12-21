@@ -1,0 +1,23 @@
+litellm/caching/valkey_semantic_cache.py
+  s_0e5674de657209::t_b9cb4c60e98932 28
+pyproject.toml
+  s_0e5674de657209::t_238da0e9c53b31 138,432-433
+uv.lock
+  s_0e5674de657209::t_55118551ba09f9 35,4359-4387,5404,9298,9303,9305,9310,9313-9314,9324,9326
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2deb0817daf5acee823c52d60d11bf7b3f35c052",
+  "prompts": {},
+  "sessions": {
+    "s_0e5674de657209": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b5b19a8f-d61c-46f6-b724-39d6b14da382",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Omer Ben David <omer.ben-david@noma.security>"
+    }
+  }
+}

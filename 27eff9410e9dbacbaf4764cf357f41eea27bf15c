@@ -1,0 +1,23 @@
+litellm/llms/bedrock/chat/invoke_handler.py
+  s_0e5674de657209::t_0c932205a2ba70 218
+litellm/llms/bedrock/chat/invoke_transformations/base_invoke_transformation.py
+  s_0e5674de657209::t_3e0d80592f7254 417-430,438,441-447
+tests/unit/llms/bedrock/chat/invoke_transformations/test_bedrock_openai_invoke_response.py
+  s_0e5674de657209::t_0fa813814fdfdb 1-201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "27eff9410e9dbacbaf4764cf357f41eea27bf15c",
+  "prompts": {},
+  "sessions": {
+    "s_0e5674de657209": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b5b19a8f-d61c-46f6-b724-39d6b14da382",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Omer Ben David <omer.ben-david@noma.security>"
+    }
+  }
+}

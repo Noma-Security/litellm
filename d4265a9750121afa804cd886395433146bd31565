@@ -1,0 +1,21 @@
+litellm/deploy/docker/Dockerfile
+  s_7b0a2e383b7f59::t_fc2c3db07da155 4,7,12-13
+litellm/deploy/docker/Dockerfile.fips
+  s_7b0a2e383b7f59::t_67e4a8188ae849 10-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d4265a9750121afa804cd886395433146bd31565",
+  "prompts": {},
+  "sessions": {
+    "s_7b0a2e383b7f59": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "aec6d083-7f24-4562-8859-8fc7a3ece8bd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Omer Ben David <omer.ben-david@noma.security>"
+    }
+  }
+}

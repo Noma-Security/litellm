@@ -1,0 +1,21 @@
+litellm/proxy/common_utils/callback_lifecycle.py
+  s_0e5674de657209::t_dc7b0c9d659264 13,23,40
+tests/unit/proxy/test_flat_routes.py
+  s_0e5674de657209::t_9f455a72b2f04e 4,11,14-15,154-173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "32a8190e0f599dea44fcd73c433129162bf64e22",
+  "prompts": {},
+  "sessions": {
+    "s_0e5674de657209": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b5b19a8f-d61c-46f6-b724-39d6b14da382",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Omer Ben David <omer.ben-david@noma.security>"
+    }
+  }
+}

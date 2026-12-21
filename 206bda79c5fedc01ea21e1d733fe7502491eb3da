@@ -1,0 +1,35 @@
+litellm/proxy/_lazy_features.py
+  s_0e5674de657209::t_661ccb2520e6d3 28,444,550,594,599
+litellm/proxy/flat_routes.py
+  s_0e5674de657209::t_a0b4b36c7987bf 1-76
+litellm/proxy/pass_through_endpoints/llm_passthrough_endpoints.py
+  s_0e5674de657209::t_e44ba4fbcdf626 163,1001
+litellm/runtime/backend/main.py
+  s_0e5674de657209::t_b664e270b0927b 25,59
+litellm/runtime/gateway/main.py
+  s_0e5674de657209::t_185a6db19e2fa2 31-32,76
+tests/unit/proxy/auth/test_proxy_routes.py
+  s_0e5674de657209::t_3ca89fadcaa888 20,55
+tests/unit/proxy/test_admin_mcp.py
+  s_0e5674de657209::t_c552fa393efc2e 20,252,594
+tests/unit/proxy/test_flat_routes.py
+  s_0e5674de657209::t_d8c55d73a8c460 1-134
+tests/unit/proxy/test_route_priority.py
+  s_0e5674de657209::t_ba982a2cf42cd8 12,87,182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "206bda79c5fedc01ea21e1d733fe7502491eb3da",
+  "prompts": {},
+  "sessions": {
+    "s_0e5674de657209": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b5b19a8f-d61c-46f6-b724-39d6b14da382",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Omer Ben David <omer.ben-david@noma.security>"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+name: noma arm64 image build
+on:
+  push:
+    branches: ["noma-arm64-build-*"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f1d01b6ff4353221fc809d3ab18a555944348ef1
+      - name: Build arm64 image
+        run: |
+          docker build -f litellm/deploy/docker/Dockerfile \
+            --build-arg LITELLM_RELEASE_TAG=v1.116.0-main-f1d01b6ff4 \
+            -t litellm:arm64 .
+          docker image inspect litellm:arm64 --format '{{.Architecture}} {{.Size}}'
+          docker run --rm --entrypoint python litellm:arm64 -c "import importlib.metadata as m; print(m.version('litellm')); import litellm.llms.vertex_ai.decisions.transformation"
+          docker save litellm:arm64 | gzip -1 > litellm-arm64.tar.gz
+          ls -la litellm-arm64.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: litellm-arm64
+          path: litellm-arm64.tar.gz
+          retention-days: 2
+          compression-level: 0

@@ -1,0 +1,53 @@
+litellm/__init__.py
+  s_a58155d83e4592::t_e11822f0f05737 1795-1797
+litellm/_lazy_imports_registry.py
+  s_a58155d83e4592::t_a47d849313eaa5 116
+litellm/llms/vertex_ai/decisions/transformation.py
+  s_a58155d83e4592::t_24be39c58e4a3e 22,77
+  s_a58155d83e4592::t_e11822f0f05737 1-21,23-76,78-206
+litellm/llms/base_llm/decisions/transformation.py
+  s_a58155d83e4592::t_e11822f0f05737 710-718
+litellm/llms/vertex_ai/vertex_llm_base.py
+  s_a58155d83e4592::t_e11822f0f05737 8,32,137-146,197-200,369-380
+  s_a58155d83e4592::t_18927100ef8c91 381
+tests/unit/llms/gemini/decisions/test_transformation.py
+  s_a58155d83e4592::t_e11822f0f05737 240-273,277-280
+litellm/llms/gemini/decisions/transformation.py
+  s_a58155d83e4592::t_e11822f0f05737 7-8,44-48,51-52,55-60,217-218
+tests/unit/decisions/test_main.py
+  s_a58155d83e4592::t_e11822f0f05737 1138,1142-1214
+  s_a58155d83e4592::t_fccecc39c37c0e 1215-1216
+litellm/utils.py
+  s_a58155d83e4592::t_e11822f0f05737 10675-10679
+tests/unit/llms/vertex_ai/decisions/test_transformation.py
+  s_a58155d83e4592::t_e11822f0f05737 1-757
+litellm/proxy/route_llm_request.py
+  s_a58155d83e4592::t_e11822f0f05737 27,128-130,132-133,142-148,965-969,1008-1014
+litellm/llms/vertex_ai/common_utils.py
+  s_a58155d83e4592::t_e11822f0f05737 530-536
+litellm/decisions/call.py
+  s_a58155d83e4592::t_e11822f0f05737 25,47,319,321-325,327,329-333,352-408,876,879,934,945,980,1137
+litellm/litellm_core_utils/llm_response_utils/response_metadata.py
+  s_a58155d83e4592::t_e11822f0f05737 118-121,152-164,172-175
+  s_a58155d83e4592::t_c119bc88e7864b 15
+litellm/model_prices_and_context_window_backup.json
+  s_a58155d83e4592::t_1d53bf366b4af4 126037-126075
+model_prices_and_context_window.json
+  s_a58155d83e4592::t_a6c3d35a1b9239 126037-126075
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6a071463cb48727ad9a0ea3c63e23b1f5c0d6db4",
+  "prompts": {},
+  "sessions": {
+    "s_a58155d83e4592": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "96abea26-8155-47df-976c-73a18c120ad6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "michael-noma <michael@noma.security>"
+    }
+  }
+}

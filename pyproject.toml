@@ -90,7 +90,8 @@ proxy = [
     "python-multipart>=0.0.27,<1.0",
     "cryptography>=49.0.0,<51.0",
     "pynacl>=1.6.2,<2.0",
-    "websockets>=15.0.1,<16.0",
+    "websockets>=15.0.1,<16.0; python_version < '3.11'",
+    "websockets>=17.4,<18.0; python_version >= '3.11'",
     "boto3>=1.43.117,<2.0",
     "azure-identity>=1.25.2,<2.0",
     "azure-storage-blob>=12.28.0,<13.0",
@@ -192,7 +193,8 @@ proxy-runtime = [
     # feature surface without forcing the base SDK install to grow.
     "google-cloud-aiplatform>=1.133.0,<2.0",
     "google-cloud-speech>=2.40.0,<3.0",
-    "google-genai>=1.37.0,<2.0",
+    "google-genai>=1.37.0,<2.0; python_version < '3.11'",
+    "google-genai>=2.33.0,<3.0; python_version >= '3.11'",
     "anthropic[vertex]>=0.84.0,<1.0",
     "grpcio==1.84.5",
     "prometheus-client>=0.20.0,<1.0",
@@ -262,7 +264,8 @@ dev = [
 ]
 e2e-dev = [
     "playwright==1.61.0",
-    "websockets>=15.0.1,<16.0",
+    "websockets>=15.0.1,<16.0; python_version < '3.11'",
+    "websockets>=17.4,<18.0; python_version >= '3.11'",
     "locust==2.45.0",
     "anthropic==0.84.0",
     "psutil==7.2.2",

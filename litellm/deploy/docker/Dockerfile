@@ -244,7 +244,8 @@ RUN mkdir /tmp/liteadmin && tar xzf /tmp/liteadmin.tar.gz --strip-components=1 -
     uv pip install --python /opt/liteadmin/bin/python --require-hashes -r /tmp/liteadmin/requirements.txt && \
     uv pip install --python /opt/liteadmin/bin/python --no-deps /tmp/liteadmin && \
     uv pip install --python /opt/liteadmin/bin/python pyjwt==2.15.0 truststore==0.10.5 starlette==1.11.2 urllib3==2.8.1 \
-    httpx2==2.18.1 opentelemetry-api==1.45.3 pydantic==2.14.4 python-multipart==0.0.37
+    httpx2==2.18.1 opentelemetry-api==1.45.3 pydantic==2.14.4 python-multipart==0.0.37 \
+    openai-agents==0.25.0 websockets==17.4
 
 # Runtime stage
 FROM $LITELLM_RUNTIME_IMAGE AS runtime-os-standard

@@ -1145,7 +1145,6 @@ class UnifiedLLMGuardrails(CustomLogger):
         # Local import avoids a module-level cyclic import with
         # litellm.integrations.custom_guardrail.
         from litellm.integrations.custom_guardrail import ModifyResponseException
-        from litellm.proxy.policy_engine.pipeline_executor import UndeliverableStreamRewrite
 
         if guardrail_to_apply is None:
             guardrail_to_apply = request_data.pop("guardrail_to_apply", None)
@@ -1481,6 +1480,8 @@ class UnifiedLLMGuardrails(CustomLogger):
                         yield pending_item
                     return
 
+                from litellm.proxy.policy_engine.pipeline_executor import UndeliverableStreamRewrite
+
                 delivers_rewrites: Final = (
                     buffered_items is not None
                     and end_of_stream_only
@@ -1502,11 +1503,11 @@ class UnifiedLLMGuardrails(CustomLogger):
                             request_data=request_data,
                             **rewrite_delivery,
                         )
-                    # Moderation passed: release the withheld chunks, rewritten in place when delivers_rewrites.
-                    if buffered_items is not None:
-                        for buffered_item in buffered_items:
-                            yield buffered_item
-                    for pending_item in pending_end_of_stream_items:
+                    # A rewriting scan puts new items in responses_so_far when the chunks are raw SSE bytes, so
+                    # withheld_items would still hold the original text.
+                    for released_item in responses_so_far if delivers_rewrites else buffered_items or ():
+                        yield released_item
+                    for pending_item in () if delivers_rewrites else pending_end_of_stream_items:
                         responses_yielded.append(pending_item)
                         yield pending_item
                 except ModifyResponseException as e:

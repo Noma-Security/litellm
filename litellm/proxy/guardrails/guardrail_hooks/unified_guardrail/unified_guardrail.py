@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, Final, Protocol, TypeAlias, cast, runtime
 import anyio
 from fastapi import HTTPException
 from pydantic import TypeAdapter
+from typing_extensions import ReadOnly, TypedDict
 
 from litellm._logging import verbose_proxy_logger
 from litellm.caching.caching import DualCache
@@ -54,6 +55,10 @@ GUARDRAIL_NAME: Final = "unified_llm_guardrails"
 _DECODED_JSON: Final = TypeAdapter(object)
 
 _RequestData: TypeAlias = dict[str, object]
+
+
+class _RewriteDelivery(TypedDict, total=False):
+    deliver_ended_stream_rewrites: ReadOnly[bool]
 
 
 @runtime_checkable
@@ -1475,6 +1480,17 @@ class UnifiedLLMGuardrails(CustomLogger):
                         yield pending_item
                     return
 
+                from litellm.proxy.policy_engine.pipeline_executor import UndeliverableStreamRewrite
+
+                delivers_rewrites: Final = (
+                    buffered_items is not None
+                    and end_of_stream_only
+                    and not chunks_yielded
+                    and type(endpoint_translation).delivers_ended_stream_rewrites
+                )
+                rewrite_delivery: Final[_RewriteDelivery] = (
+                    {"deliver_ended_stream_rewrites": True} if delivers_rewrites else {}
+                )
                 try:
                     with anyio.CancelScope(shield=chunks_yielded):
                         if pending_scan is not None:
@@ -1485,12 +1501,13 @@ class UnifiedLLMGuardrails(CustomLogger):
                             litellm_logging_obj=request_data.get("litellm_logging_obj"),
                             user_api_key_dict=user_api_key_dict,
                             request_data=request_data,
+                            **rewrite_delivery,
                         )
-                    # Moderation passed: release the withheld original chunks.
-                    if buffered_items is not None:
-                        for buffered_item in buffered_items:
-                            yield buffered_item
-                    for pending_item in pending_end_of_stream_items:
+                    # A rewriting scan puts new items in responses_so_far when the chunks are raw SSE bytes, so
+                    # withheld_items would still hold the original text.
+                    for released_item in responses_so_far if delivers_rewrites else buffered_items or ():
+                        yield released_item
+                    for pending_item in () if delivers_rewrites else pending_end_of_stream_items:
                         responses_yielded.append(pending_item)
                         yield pending_item
                 except ModifyResponseException as e:
@@ -1508,9 +1525,11 @@ class UnifiedLLMGuardrails(CustomLogger):
                     ):
                         yield block_chunk
                     return
-                except HTTPException as e:
+                except (UndeliverableStreamRewrite, HTTPException) as e:
+                    if isinstance(e, UndeliverableStreamRewrite):
+                        verbose_proxy_logger.warning("UnifiedLLMGuardrails: %s, failing the stream closed", e)
                     async for error_item in self.emit_streaming_http_error(
-                        e,
+                        e if isinstance(e, HTTPException) else HTTPException(status_code=500, detail={"error": str(e)}),
                         call_type,
                         responses_so_far,
                         request_data,

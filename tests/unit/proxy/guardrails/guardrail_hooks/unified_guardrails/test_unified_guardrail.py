@@ -6,7 +6,7 @@ import gc
 import io
 import json
 import logging
-from collections.abc import AsyncGenerator, AsyncIterable, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterable, AsyncIterator, Mapping, Sequence
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Final, Literal
 
@@ -3291,3 +3291,101 @@ async def test_pass_through_guardrail_text_is_the_client_body_without_the_inject
     texts: Final = [call["inputs"]["texts"] for call in guardrail.apply_calls]
     assert [[json.loads(text) for text in call_texts] for call_texts in texts] == [[body]], texts
     assert data["litellm_metadata"]["user_api_key_user_email"] == "someone@example.com", data["litellm_metadata"]
+
+
+class _SecretMaskingGuardrail(CustomGuardrail):
+    def __init__(self, *, sampling_rate: int = 5, buffer_until_moderated: bool = False) -> None:
+        super().__init__(guardrail_name="secret-masker")
+        self.streaming_sampling_rate = sampling_rate
+        self.streaming_buffer_until_moderated = buffer_until_moderated
+        self.scanned_texts: tuple[tuple[str, ...], ...] = ()
+
+    def should_run_guardrail(self, data: dict[str, object], event_type: GuardrailEventHooks) -> bool:
+        return True
+
+    async def apply_guardrail(
+        self,
+        inputs: GenericGuardrailAPIInputs,
+        request_data: dict[str, object],
+        input_type: Literal["request", "response"],
+        logging_obj: object = None,
+    ) -> GenericGuardrailAPIInputs:
+        texts: Final = tuple(inputs.get("texts") or ())
+        self.scanned_texts = (*self.scanned_texts, texts)
+        return {**inputs, "texts": [text.replace("SECRET-123", "[MASKED]") for text in texts]}
+
+
+def _sse_events(frames: Sequence[bytes]) -> tuple[dict[str, object], ...]:
+    lines: Final = b"".join(frames).decode().splitlines()
+    return tuple(json.loads(line.removeprefix("data: ")) for line in lines if line.startswith("data: "))
+
+
+def _text_delta(event: Mapping[str, object]) -> str:
+    delta: Final = event.get("delta")
+    return str(delta.get("text", "")) if isinstance(delta, dict) else ""
+
+
+class TestBufferedStreamDeliversMaskedText:
+    @pytest.fixture(autouse=True)
+    def _use_real_mappings(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        _patch_translation_mappings(monkeypatch, load_guardrail_translation_mappings())
+
+    @pytest.mark.asyncio
+    async def test_buffered_chat_stream_releases_the_masked_text(self) -> None:
+        guardrail: Final = _SecretMaskingGuardrail(buffer_until_moderated=True)
+        chunks: Final = [
+            _stream_chunk("my key is "),
+            _stream_chunk("SECRET-123"),
+            _stream_chunk(", keep it", finish_reason="stop"),
+        ]
+
+        out: Final = await _drive_stream(UnifiedLLMGuardrails(), guardrail, chunks)
+
+        assert "".join(_delta_text(item) for item in out) == "my key is [MASKED], keep it"
+        assert len(guardrail.scanned_texts) == 1, guardrail.scanned_texts
+
+    @pytest.mark.asyncio
+    async def test_buffered_messages_stream_releases_the_masked_text(self) -> None:
+        guardrail: Final = _SecretMaskingGuardrail(buffer_until_moderated=True)
+        chunks: Final = _anthropic_message_chunks(["my key is ", "SECRET-123", ", keep it"])
+
+        out: Final = await _drive_stream(UnifiedLLMGuardrails(), guardrail, chunks, "/v1/messages")
+
+        events: Final = _sse_events(out)
+        assert "".join(_text_delta(event) for event in events) == "my key is [MASKED], keep it"
+        assert b"SECRET-123" not in b"".join(out)
+        assert [event["type"] for event in events] == [event["type"] for event in _sse_events(chunks)]
+
+    @pytest.mark.asyncio
+    async def test_buffered_messages_stream_with_nothing_to_mask_is_byte_identical(self) -> None:
+        guardrail: Final = _SecretMaskingGuardrail(buffer_until_moderated=True)
+        chunks: Final = _anthropic_message_chunks(["nothing ", "to ", "hide"])
+
+        out: Final = await _drive_stream(UnifiedLLMGuardrails(), guardrail, chunks, "/v1/messages")
+
+        assert out == chunks
+
+    @pytest.mark.asyncio
+    async def test_buffered_responses_stream_releases_the_masked_text(self) -> None:
+        guardrail: Final = _SecretMaskingGuardrail(buffer_until_moderated=True)
+        chunks: Final = [
+            _responses_delta(1, "my key is "),
+            _responses_delta(2, "SECRET-123"),
+            _responses_delta(3, ", keep it"),
+            *_responses_tail(4, "my key is SECRET-123, keep it"),
+        ]
+
+        out: Final = await _drive_stream(UnifiedLLMGuardrails(), guardrail, chunks, "/v1/responses")
+
+        deltas: Final = [event["delta"] for event in out if event["type"] == "response.output_text.delta"]
+        assert "".join(deltas) == "my key is [MASKED], keep it"
+        assert "SECRET-123" not in json.dumps(out)
+
+    @pytest.mark.asyncio
+    async def test_live_chat_stream_is_unchanged_because_its_chunks_are_already_sent(self) -> None:
+        guardrail: Final = _SecretMaskingGuardrail(sampling_rate=1)
+        chunks: Final = [_stream_chunk("my key is "), _stream_chunk("SECRET-123", finish_reason="stop")]
+
+        out: Final = await _drive_stream(UnifiedLLMGuardrails(), guardrail, chunks)
+
+        assert "".join(_delta_text(item) for item in out) == "my key is SECRET-123"

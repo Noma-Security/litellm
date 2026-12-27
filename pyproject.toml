@@ -449,6 +449,7 @@ constraint-dependencies = [
     "pypdf>=7.4.2",
     "grpcio-status>=1.84.5",
     "python-multipart>=0.0.36; python_version >= '3.11'",
+    "python-dotenv>=1.2.5",
 ]
 override-dependencies = [
     # a2a-sdk 1.x requires packaging>=24.0; lunary 1.4.x still caps at <24.0.
@@ -467,6 +468,8 @@ exclude-newer = "3 days"
 brotli = "2026-10-22T14:01:00Z"
 # TODO: remove after 2026-12-13, once meteorjson 3.13.0 (replaces orjson, CVE-2026-111182) clears the 3-day window
 meteorjson = "2026-12-09T17:07:00Z"
+# TODO: remove after 2026-12-29, once python-dotenv 1.2.5 (CVE-2026-142609) clears the 3-day window
+python-dotenv = "2026-12-26T04:00:00Z"
 
 [tool.uv.sources]
 litellm-proxy = { workspace = true }

@@ -443,7 +443,7 @@ constraint-dependencies = [
     "granian>=2.8.6",
     "truststore>=0.10.5",
     "azure-keyvault-secrets>=4.11.2",
-    "fastapi-sso>=0.22.0",
+    "fastapi-sso>=0.23.1",
     "lxml>=6.2.0",
     "pydantic>=2.14.2; python_version >= '3.11'",
     "pypdf>=7.4.2",
@@ -470,6 +470,8 @@ brotli = "2026-10-22T14:01:00Z"
 meteorjson = "2026-12-09T17:07:00Z"
 # TODO: remove after 2026-12-29, once python-dotenv 1.2.5 (CVE-2026-142609) clears the 3-day window
 python-dotenv = "2026-12-26T04:00:00Z"
+# TODO: remove after 2026-12-31, once fastapi-sso 0.23.1 (GHSA-7qfh-g4f6-3h5g) clears the 3-day window
+fastapi-sso = "2026-12-28T17:00:00Z"
 
 [tool.uv.sources]
 litellm-proxy = { workspace = true }

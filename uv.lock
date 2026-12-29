@@ -12,13 +12,14 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-24T14:02:36.393850803Z"
+exclude-newer = "2026-12-26T08:12:33.58429382Z"
 exclude-newer-span = "P3D"
 
 [options.exclude-newer-package]
 meteorjson = "2026-12-09T17:07:00Z"
-brotli = "2026-10-22T14:01:00Z"
 python-dotenv = "2026-12-26T04:00:00Z"
+fastapi-sso = "2026-12-28T17:00:00Z"
+brotli = "2026-10-22T14:01:00Z"
 
 [manifest]
 members = [
@@ -32,7 +33,7 @@ constraints = [
     { name = "azure-keyvault-secrets", specifier = ">=4.11.2" },
     { name = "dnspython", marker = "python_full_version >= '3.11'", specifier = ">=2.9.2" },
     { name = "fastapi", marker = "python_full_version >= '3.11'", specifier = ">=0.163.2,<0.164" },
-    { name = "fastapi-sso", specifier = ">=0.22.0" },
+    { name = "fastapi-sso", specifier = ">=0.23.1" },
     { name = "filelock", marker = "python_full_version < '3.11'", specifier = "<3.20.4" },
     { name = "filelock", marker = "python_full_version >= '3.11'", specifier = ">=4.4.2" },
     { name = "granian", specifier = ">=2.8.6" },
@@ -2200,7 +2201,7 @@ wheels = [
 
 [[package]]
 name = "fastapi-sso"
-version = "0.23.0"
+version = "0.23.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "fastapi", version = "0.136.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
@@ -2211,9 +2212,9 @@ dependencies = [
     { name = "pydantic", version = "2.14.4", source = { registry = "https://pypi.org/simple" }, extra = ["email"], marker = "python_full_version >= '3.11'" },
     { name = "pyjwt" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ec/22/cbe208936aa09345e4b7855d3397792dc15b0b72a479aa5a3b4866ba15ad/fastapi_sso-0.23.0.tar.gz", hash = "sha256:be2858b30603a6337ad59aba82049099f5536ebc1eb41b036ad498a95f06ce29", size = 21387, upload-time = "2026-09-21T13:21:11.227Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/38/04/e8691ebc912d6e58fd6fd4667aecbf10e387802d645f7cb7e1a9ea9ad951/fastapi_sso-0.23.1.tar.gz", hash = "sha256:25d5bb3164e5983c614cd54edf4022338c6b8eef070533a33fc336b7f7c5f9e6", size = 21544, upload-time = "2026-12-28T16:40:05.212Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b3/60/d5dcb6978ccf1fce22f5944c51c31ebfc97e1dacc9241b67cff19c4e0c4c/fastapi_sso-0.23.0-py3-none-any.whl", hash = "sha256:7dd537adc836142e8b64def86a901fead21c9d42d4001872a18e6f9316bc4ec0", size = 31821, upload-time = "2026-09-21T13:21:12.238Z" },
+    { url = "https://files.pythonhosted.org/packages/25/59/f5b2231feb1ee7610d118722e22ea99d1e20cb07b91e6202cf74bc1bd761/fastapi_sso-0.23.1-py3-none-any.whl", hash = "sha256:e9a780333502ed6454d38b1cb3de33b026eef66aee0b013d32ce8ba09a2c2c0f", size = 32017, upload-time = "2026-12-28T16:40:05.93Z" },
 ]
 
 [[package]]
